@@ -10,13 +10,18 @@ when the login is expired or missing — with accurate install, security and
 release documentation. Reaching it means every decision below is closed and v0.1.0
 can be tagged and released.
 
+**Reached 2026-12-08:** v0.1.0 is public at
+<https://github.com/oroszgy/openchamber-kiro-usage/releases/tag/v0.1.0>, with the
+runtime zip attached and the hero pair in `docs/images/`.
+
 ## Notes
 
 - Domain: `GLOSSARY.md`, `docs/adr/`. Reference extension:
   `../github/openchamber-litellm-usage` (same stack and layout).
 - v0.1.0 is built and passes `bun run check` (see the "Built" entries below).
   This map is about what is still foggy, not whether to build it.
-- No git remote yet. The tracker is local markdown (`docs/agents/issue-tracker.md`).
+- `origin` is `https://github.com/oroszgy/openchamber-kiro-usage`, created at the
+  v0.1.0 release. The tracker is local markdown (`docs/agents/issue-tracker.md`).
 - Research tickets are answered in their issue file; subagents do not branch the
   shared checkout.
 - Never sign the user out of `kiro-cli` to test states; use docs, fakes and

@@ -99,3 +99,11 @@ remote, tags, Releases and metadata, and this repo's `check.yml` (Bun pinned via
 2. Capture the hero screenshots from the new copy.
 3. Land the three commits above, create the repo, `git push origin main
    --follow-tags`, and check the Release page and a fresh install from the URL.
+
+### Released
+
+Done 2026-12-08: both gates closed, the repo was created, `main` and the
+annotated `v0.1.0` were pushed, and `release.yml` published
+<https://github.com/oroszgy/openchamber-kiro-usage/releases/tag/v0.1.0> with
+`openchamber-kiro-usage-0.1.0.zip`. The hero pair came from the running app
+(light and dark), and both CI workflows passed.
