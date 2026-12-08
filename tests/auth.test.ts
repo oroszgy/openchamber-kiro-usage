@@ -59,7 +59,10 @@ test('the token start URL gives the login kind, tolerating cosmetic variants', a
     token: { ...validToken, start_url: IDENTITY_CENTER },
     profile: { arn: ARN },
   });
-  expect(await readKiroAuth(path, NOW)).toMatchObject({ kind: 'ok', loginKind: 'identity-center' });
+  const read = await readKiroAuth(path, NOW);
+  expect(read).toMatchObject({ kind: 'ok', loginKind: 'identity-center' });
+  // The login kind crosses over; the URL and the token itself do not.
+  expect(JSON.stringify(read)).not.toContain(IDENTITY_CENTER);
 });
 
 test('an expired token still says which login it is; a missing one cannot', async () => {

@@ -16,18 +16,21 @@
 import type { HostClient } from '@openchamber/sdk';
 import { applyHostReady } from '@openchamber/sdk/ui';
 import { buildView, type View, type ViewRow } from './view-model.ts';
-import type { UsageResponse } from '../shared/wire.ts';
+import type { ErrorCode, UsageResponse } from '../shared/wire.ts';
 
 export type GuestHost = Pick<HostClient, 'onReady' | 'serviceRequest' | 'setHeight'>;
 
 const ROW_HEIGHT = 28;
 
+/** The SDK refusals the section has its own words for. */
+type HostErrorCode = 'NOT_GRANTED' | 'NO_SERVICE' | 'SERVICE_FAILED' | 'HOST_TIMEOUT' | 'REQUEST_FAILED';
+
 /**
- * The guest's copy, keyed by wire code. `upstream_error` is deliberately absent:
- * the service chooses that sentence (a CLI timeout reads differently from a
- * failed read), and a code the guest does not know keeps it too.
+ * The guest's copy, keyed by code. `upstream_error` is absent on purpose: the
+ * service chooses that sentence (a CLI timeout reads differently from a failed
+ * read), and a code the guest does not know keeps it too.
  */
-const ERROR_COPY: Record<string, string> = {
+const ERROR_COPY: Record<Exclude<ErrorCode, 'upstream_error'> | HostErrorCode, string> = {
   login_required: 'Kiro login expired — run kiro-cli login.',
   kiro_cli_missing: 'Install kiro-cli, then sign in.',
   unreachable: "Can't reach Kiro's usage service.",
@@ -40,13 +43,13 @@ const ERROR_COPY: Record<string, string> = {
 };
 
 /** The service's own codes: their message is deliberate copy, not internals. */
-const SERVICE_CODES = new Set([
-  'login_required',
-  'kiro_cli_missing',
-  'unreachable',
-  'unsupported_response',
-  'upstream_error',
-]);
+const SERVICE_ERRORS: Record<ErrorCode, true> = {
+  login_required: true,
+  kiro_cli_missing: true,
+  unreachable: true,
+  unsupported_response: true,
+  upstream_error: true,
+};
 
 const GENERIC = "Kiro usage couldn't be read.";
 
@@ -84,7 +87,7 @@ export function start(host: GuestHost, root: HTMLElement): void {
     try {
       const answer = await host.serviceRequest({ method: 'GET', path: '/usage' });
       if (mine !== generation) return;
-      if (answer.status >= 400) throw serviceFailure(answer.body, answer.status);
+      if (answer.status >= 400) throw serviceFailure(answer.body);
       showUsage(JSON.parse(answer.body) as UsageResponse);
       painted = true;
     } catch (cause) {
@@ -121,7 +124,12 @@ export function start(host: GuestHost, root: HTMLElement): void {
 
   /** Old figures stay; one line says the refresh failed and offers Retry. */
   function showStale(cause: unknown): void {
-    if (!lastView) return;
+    // Nothing was ever painted: the failure is the whole state, and a later
+    // failure must repaint it rather than leave the previous cause on screen.
+    if (!lastView) {
+      showError(cause);
+      return;
+    }
     const line = errorCode(cause) === 'login_required' ? 'Not signed in — last figures.' : "Couldn't refresh — last figures.";
     paint(lastView, line);
   }
@@ -161,7 +169,7 @@ export function start(host: GuestHost, root: HTMLElement): void {
 }
 
 /** A non-2xx answer as an error carrying the service's code, when it has one. */
-function serviceFailure(body: string, status: number): Error {
+function serviceFailure(body: string): Error {
   try {
     const parsed = JSON.parse(body) as { error?: { code?: unknown; message?: unknown } };
     const message = parsed.error?.message;
@@ -171,9 +179,9 @@ function serviceFailure(body: string, status: number): Error {
       return failure;
     }
   } catch {
-    // Not JSON: fall through to the generic text.
+    // Not JSON: the generic line is all the guest can honestly say.
   }
-  return new Error(`The service returned ${status}.`);
+  return new Error(GENERIC);
 }
 
 /** The SDK's refusal carries a code; so does one of ours. */
@@ -184,12 +192,12 @@ function errorCode(cause: unknown): string | undefined {
 
 function failureText(cause: unknown): string {
   const code = errorCode(cause);
-  const copy = code ? ERROR_COPY[code] : undefined;
+  const copy = code && code in ERROR_COPY ? ERROR_COPY[code as keyof typeof ERROR_COPY] : undefined;
   if (copy) return copy;
   const message = cause instanceof Error && cause.message ? cause.message : null;
-  // A service code outside the table still chose its sentence; an unknown host
-  // code does not, so it stays generic rather than showing SDK internals.
-  if (!code || SERVICE_CODES.has(code)) return message ?? GENERIC;
+  // The service chooses `upstream_error`'s sentence (timeout or failed read); an
+  // unknown host code stays generic rather than showing SDK internals.
+  if (code && code in SERVICE_ERRORS) return message ?? GENERIC;
   return GENERIC;
 }
 

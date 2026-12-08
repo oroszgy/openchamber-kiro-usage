@@ -48,7 +48,9 @@ export type UsageResponse = {
  * - `unreachable`: the Kiro API could not be reached.
  * - `unsupported_response`: Kiro answered, in a shape this extension does not
  *   recognise.
- * - `upstream_error`: anything else; details stay in the service log.
+ * - `upstream_error`: anything else; details stay in the service log. This is
+ *   the one code whose user-facing sentence the service chooses (a CLI timeout
+ *   reads differently from a failed read) and sends as `message`.
  */
 export type ErrorCode =
   | 'login_required'

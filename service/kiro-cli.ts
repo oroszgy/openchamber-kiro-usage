@@ -32,10 +32,11 @@ export async function readFromCli(run: RunCli): Promise<CliParse> {
     );
   }
   const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
+  // A killed child may leave usable-looking output; the timeout is the real
+  // cause, so it wins over anything the half-finished run printed.
+  if (result.timedOut) throw new UsageError('upstream_error', 'The Kiro CLI timed out.');
   const parsed = parseUsageText(output);
   if (parsed) return parsed;
-  // A killed child may leave partial output; the timeout is the real cause.
-  if (result.timedOut) throw new UsageError('upstream_error', 'The Kiro CLI timed out.');
   if (LOGIN_HINT.test(output)) {
     throw new UsageError('login_required', 'Kiro login is missing or expired. Run `kiro-cli login`.');
   }

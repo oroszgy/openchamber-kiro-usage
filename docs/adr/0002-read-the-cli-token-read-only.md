@@ -22,6 +22,10 @@ conversation history.
   built from the profile ARN's validated region (`q.<region>.amazonaws.com`, then
   `management.<region>.kiro.dev`). It is not logged, cached on disk or sent
   anywhere else. The wire response carries normalised figures only.
+- **Read only what the call needs.** Besides the access token and its expiry,
+  the token row supplies the login's `start_url`, which becomes a login kind
+  (public Builder ID or IAM Identity Center) inside the service. The URL itself
+  never leaves it, and no other field of that row is read.
 - Honour `XDG_DATA_HOME`; otherwise `~/.local/share`.
 - **Declarations are advisory.** `permissions.exec: ["kiro-cli"]` is the only
   service declaration the manifest can carry: it names the one binary the service

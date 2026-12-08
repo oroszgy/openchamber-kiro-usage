@@ -116,14 +116,16 @@ test.each([
 });
 
 test('an upstream error keeps the sentence the service chose', async () => {
-  const { host } = hostStub(() => ({
-    status: 502,
-    body: JSON.stringify({ error: { code: 'upstream_error', message: 'The Kiro CLI timed out.' } }),
-  }));
-  const root = document.createElement('div');
-  start(host, root);
-  await settle();
-  expect(root.querySelector('.kiu-error')?.textContent).toBe('The Kiro CLI timed out.');
+  for (const sentence of ['The Kiro CLI timed out.', 'The Kiro CLI could not report usage.']) {
+    const { host } = hostStub(() => ({
+      status: 502,
+      body: JSON.stringify({ error: { code: 'upstream_error', message: sentence } }),
+    }));
+    const root = document.createElement('div');
+    start(host, root);
+    await settle();
+    expect(root.querySelector('.kiu-error')?.textContent).toBe(sentence);
+  }
 });
 
 test.each([
@@ -282,10 +284,35 @@ test('a burst of ready pushes collapses into one follow-up read', async () => {
   expect(requests).toHaveLength(3);
 });
 
-test('a non-JSON service answer is shown as an error, not a blank section', async () => {
+test('a non-JSON service answer is shown as the generic line, not a blank section', async () => {
   const { host } = hostStub(() => ({ status: 502, body: 'bad gateway' }));
   const root = document.createElement('div');
   start(host, root);
   await settle();
-  expect(root.querySelector('.kiu-error')?.textContent).toBe('The service returned 502.');
+  expect(root.querySelector('.kiu-error')?.textContent).toBe("Kiro usage couldn't be read.");
+});
+
+test('a 200 whose body is not JSON is the generic line too, not a parser message', async () => {
+  const { host } = hostStub(() => ({ status: 200, body: 'not json' }));
+  const root = document.createElement('div');
+  start(host, root);
+  await settle();
+  expect(root.querySelector('.kiu-error')?.textContent).toBe("Kiro usage couldn't be read.");
+});
+
+test('a later failure after a first-load error replaces the stale cause', async () => {
+  let code = 'login_required';
+  const { host, emitReady } = hostStub(() => ({
+    status: 502,
+    body: JSON.stringify({ error: { code, message: 'technical' } }),
+  }));
+  const root = document.createElement('div');
+  start(host, root);
+  await settle();
+  expect(root.querySelector('.kiu-error')?.textContent).toBe('Kiro login expired — run kiro-cli login.');
+
+  code = 'unreachable';
+  emitReady();
+  await settle();
+  expect(root.querySelector('.kiu-error')?.textContent).toBe("Can't reach Kiro's usage service.");
 });

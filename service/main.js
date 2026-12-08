@@ -200,11 +200,11 @@ async function readFromCli(run) {
   }
   const output = stripAnsi(`${result.stdout}
 ${result.stderr}`);
+  if (result.timedOut)
+    throw new UsageError("upstream_error", "The Kiro CLI timed out.");
   const parsed = parseUsageText(output);
   if (parsed)
     return parsed;
-  if (result.timedOut)
-    throw new UsageError("upstream_error", "The Kiro CLI timed out.");
   if (LOGIN_HINT.test(output)) {
     throw new UsageError("login_required", "Kiro login is missing or expired. Run `kiro-cli login`.");
   }

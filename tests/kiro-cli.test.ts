@@ -93,8 +93,26 @@ test('a login failure the CLI reports with exit 0 is still login_required', asyn
   }
 });
 
+test('the non-timeout failure keeps its own sentence', async () => {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await expect(
+      readFromCli(async () => ({ code: 2, stdout: 'something odd', stderr: '' })),
+    ).rejects.toMatchObject({ code: 'upstream_error', message: 'The Kiro CLI could not report usage.' });
+  } finally {
+    console.error = original;
+  }
+});
+
 test('a killed CLI is reported as a timeout, not a login problem', async () => {
   await expect(
     readFromCli(async () => ({ code: 1, stdout: 'Not logged in', stderr: '', timedOut: true })),
+  ).rejects.toMatchObject({ code: 'upstream_error', message: 'The Kiro CLI timed out.' });
+});
+
+test('a timeout beats whatever a half-finished run printed', async () => {
+  await expect(
+    readFromCli(async () => ({ code: 1, stdout: sample, stderr: '', timedOut: true })),
   ).rejects.toMatchObject({ code: 'upstream_error', message: 'The Kiro CLI timed out.' });
 });
