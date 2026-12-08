@@ -4,6 +4,11 @@ An [OpenChamber](https://openchamber.dev) extension that shows your
 [Kiro](https://kiro.dev) plan's credit quota inside the chat's **Work Status**
 panel. One section, no rail panel, no toolbar icon.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/kiro-usage-dark.png">
+  <img src="docs/images/kiro-usage-light.png" alt="The Kiro Usage section in the Work Status panel, showing the plan, credits used of the allowance, the reset date, the overage state and the organization notice." width="340">
+</picture>
+
 ## Features
 
 - **Plan** — the Kiro tier you are on, e.g. `KIRO PRO`.
