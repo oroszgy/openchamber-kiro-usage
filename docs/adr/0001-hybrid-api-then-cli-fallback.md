@@ -37,7 +37,10 @@ normalisation.
   login is healed by the CLI on the fallback, after which the API path works
   again.
 - Two parsers to keep in step with Kiro. Both are pure and table-tested.
-- The sources do not report the same things: only the CLI text says the plan is
-  managed by an organization, and only the API reports the overage cap and rate.
-  The section therefore shows the organization notice only when the source said
-  so. See the map's open question about this.
+- The sources do not report the same things: only the API reports the overage cap
+  and rate. The organization notice no longer depends on the source: no API field
+  reliably means "managed by an organization", so the section derives it from the
+  login kind — the CLI token's `start_url`, where anything but the public Builder
+  ID URL is an IAM Identity Center login — and uses the CLI text only when there
+  is no token to tell. A known login kind beats the CLI's own line, whose trigger
+  is undocumented.

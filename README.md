@@ -12,7 +12,8 @@ panel. One section, no rail panel, no toolbar icon.
   like OpenChamber's own Usage section.
 - **Resets** — the date the allowance renews and the days left.
 - **Overages** — `Disabled`, or `Enabled` with the cap and per-credit rate.
-- **Organization notice** — shown when your organization manages the plan.
+- **Organization notice** — shown when you sign in through your organization
+  (IAM Identity Center).
 - **Zero configuration** — it uses the login the Kiro CLI already holds.
 - **Read-only** — it never writes to Kiro or to the CLI's data.
 
@@ -26,10 +27,24 @@ panel. One section, no rail panel, no toolbar icon.
 
 ## Install
 
-In OpenChamber, open **Settings → Extensions**, choose **Folder, ZIP, or URL**,
-and add this folder (or the repository URL once it is published). Approve the
-extension and **allow its local service**; the approval lists the one command the
-service may run, `kiro-cli`. A **Kiro Usage** section then joins Work Status.
+In OpenChamber, open **Settings → Extensions**, paste this repository's URL into
+**Folder, ZIP, or URL**, and choose **Add**:
+
+```
+https://github.com/oroszgy/openchamber-kiro-usage
+```
+
+Approve the extension and **allow its local service**. A **Kiro Usage** section
+then joins Work Status. Installed from a git URL, the extension updates itself:
+when the version bumps, the card offers **Update**. Add a release tag to the URL
+to pin one, for example `#v0.1.0`, or install the zip attached to a
+[release](https://github.com/oroszgy/openchamber-kiro-usage/releases).
+
+**Before you approve.** Approval grants the extension's local service. The dialog
+lists `kiro-cli` and warns that the list is advisory; the service runs with your
+user's access. It will run `kiro-cli` only for the fallback, read
+`~/.local/share/kiro-cli/data.sqlite3` read-only, and send the CLI's access token
+to Kiro's usage endpoints only. See [Security](#security).
 
 The built bundles (`status/main.js`, `service/main.js`) ship in the repository,
 because OpenChamber never compiles an extension.
@@ -54,19 +69,27 @@ If you are signed out, the section says so and tells you to run `kiro-cli login`
 
 ## Security
 
+- **One process, your login.** The local service reads the Kiro CLI's login
+  database (`~/.local/share/kiro-cli/data.sqlite3`) read-only, uses the access
+  token and profile for one usage request, and closes it. It never writes the
+  file and never refreshes the token — the CLI owns refresh
+  ([ADR-0002](docs/adr/0002-read-the-cli-token-read-only.md)).
 - **The token stays with the service, not the page.** The sandboxed section never
   receives it; the response carries normalised figures only.
-- **Read-only, no refresh.** The database is opened read-only. The extension never
-  writes it and never refreshes the token — the CLI owns refresh
-  ([ADR-0002](docs/adr/0002-read-the-cli-token-read-only.md)).
-- **It reads another application's credential at rest.** This does not widen the
-  local trust boundary — any process running as you can read that file — but you
-  should know it. The service runs with your user's access; the declared
-  `exec: ["kiro-cli"]` is shown at install and does not confine it.
+- **Network.** The service sends the token only to Kiro's usage endpoints:
+  `q.<region>.amazonaws.com`, then `management.<region>.kiro.dev` as the
+  alternate. The region comes from the profile ARN. The CLI fallback makes its
+  own requests when the extension runs it.
+- **The approval dialog is authoritative.** It lists the one command the service
+  may run, `kiro-cli`, and says that permission lists are advisory: an approved
+  service runs with your user's access and is not confined by them. The manifest
+  cannot declare a service's file or network access, so the points above state
+  those in words.
+- **It reads another application's credential at rest.** Any process running as
+  you can already read that file, so this does not widen the local trust
+  boundary — but it does mean a second program now reads it.
 - **The service is local.** It binds loopback and requires the host-issued bearer
   on every route.
-- **Network.** The token is sent only to Kiro's usage endpoints. The account's
-  email is not requested.
 
 ## Limitations
 
@@ -74,9 +97,10 @@ If you are signed out, the section says so and tells you to run `kiro-cli login`
 - **Linux/macOS path.** The CLI database is looked up under `~/.local/share`. OpenChamber
   does not pass `XDG_DATA_HOME` to the service, so a relocated database falls back to the
   CLI. `kiro-cli` must be on the PATH OpenChamber was launched with.
-- **Organization notice from the CLI only.** The API read has no field the
-  extension trusts for it, so the notice appears when the CLI fallback produced
-  the figures.
+- **Organization notice from the login kind.** The API read has no field the
+  extension trusts for it, so the notice follows the login: IAM Identity Center
+  shows it, Builder ID does not. With no login in the CLI's database (for example
+  `KIRO_API_KEY` only), the CLI's own line decides.
 - **Read on demand.** The section reads when shown and refreshes when the
   session or theme changes; there is no timer.
 

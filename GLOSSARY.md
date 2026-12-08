@@ -37,15 +37,27 @@ with a **cap** (credits) and a **rate** (USD per credit) when the source reports
 them.
 _Avoid_: Overrun, extra usage
 
+**Organization login**:
+A Kiro login whose start URL is not the public Builder ID one — Kiro's IAM Identity
+Center (or external IdP) sign-in, which its documentation calls "managed by an
+admin". A Builder ID login is an individual login. Read from the CLI token, not
+from the quota.
+_Avoid_: Enterprise account, SSO (SSO is the mechanism, not the login kind)
+
 **Organization notice**:
-The line shown when an organization's administrator manages the plan. Present only
-when the source said so.
-_Avoid_: Managed warning
+The line shown when the login is an **organization login**: “Signed in through your
+organization.” A statement about the login, not about who pays for the plan.
+_Avoid_: Managed warning, admin plan
 
 **Quota**:
 The normalised account figures the service answers with: plan, credits, reset
 date, overage, organization flag and source. Distinct from the raw Kiro response.
 _Avoid_: Usage response, limits
+
+**Last figures**:
+The rows from the most recent successful read, kept on screen when a refresh fails
+and marked by a one-line notice plus Retry. Never silently stale.
+_Avoid_: Stale data, cached figures (the cache is the service's short-lived read, not what is on screen)
 
 **Login**:
 The Kiro CLI's signed-in session, kept in its own database. The extension reads it

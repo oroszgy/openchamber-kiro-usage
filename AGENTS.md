@@ -57,6 +57,29 @@ for a fix: OpenChamber reloads an extension when its `version` changes, so the
 bump is what makes a new manifest take effect. The release commit must carry
 regenerated bundles. Docs- and chore-only changes leave the version alone.
 
+## Releasing
+
+The remote is `origin` → `https://github.com/oroszgy/openchamber-kiro-usage`.
+Create it, push and tag only to release, on the user's instruction.
+
+1. `bun run check` on a clean tree. The release commit carries the version bump,
+   the `CHANGELOG.md` entry and regenerated bundles.
+2. Commit `release: X.Y.Z — <title>`.
+3. Annotated tag `vX.Y.Z` with the message `vX.Y.Z — <title>`: the tag's first
+   line becomes the GitHub Release's title, so write it to be read there.
+4. `git push origin main --follow-tags`.
+
+The tag push runs `.github/workflows/release.yml`. It re-checks the tagged tree,
+fails unless the tag equals `v` + `package.json` `version` and the CHANGELOG has
+that version's section, then attaches the slim
+`openchamber-kiro-usage-X.Y.Z.zip` (manifest, section HTML + built script, built
+service, icons, README, licence) to a GitHub Release whose body is that CHANGELOG
+section plus an install footer. If a step fails after the tag exists, re-run the
+workflow by hand with the tag name; never move a published tag.
+
+The published install URL is the repository URL; `#vX.Y.Z` pins one release, and
+the Release zip is the fixed offline alternative.
+
 ## Security posture
 
 The service reads another application's credential (the Kiro CLI's access token)

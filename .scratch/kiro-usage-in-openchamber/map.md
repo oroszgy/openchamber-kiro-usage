@@ -41,16 +41,51 @@ Charted with the user before the map existed (not tickets; recorded in the ADRs)
   (view-model + frame), wire types, 61 tests, bundles; verified against the real
   account over both the API and the CLI path.
 
+Closed tickets:
+
+- [Expired-login and signed-out states: wording and behaviour](issues/04-expired-and-signed-out-states.md):
+  five one-row failure lines (signed-out and dead refresh share one), last figures
+  plus a cause-aware line and Retry on a failed refresh, spinner-only loading, CLI
+  12 s / one 5 s API budget inside the host's 20 s deadline, extended login
+  pattern and `BROWSER`/`DISPLAY` scrubbed from the child.
+- [Organization notice policy across the two sources](issues/05-organization-notice-policy.md):
+  the notice is derived from the login kind (`start_url` → IAM Identity Center) on
+  both sources, the CLI text only when the kind is unknown; a known kind beats the
+  CLI line; wording “Signed in through your organization.”
+- [Security wording for README, install approval and ADR-0002](issues/06-security-wording.md):
+  `exec: ["kiro-cli"]` stays as the only, advisory service declaration; README
+  names the database path and both Kiro hosts but not internal keys, keeps the
+  `management` alternate as deliberate, and drops the email claim; a “Before you
+  approve” paragraph covers install; the approval dialog is authoritative; no
+  manifest change.
+- [Release mechanics: remote, install URL, tags and CI](issues/07-release-mechanics.md):
+  public `oroszgy/openchamber-kiro-usage`, pushed at release; 04/05 fold into
+  v0.1.0; annotated `vX.Y.Z` whose first line titles a GitHub Release whose body is
+  the CHANGELOG section plus an install footer; `release.yml` re-checks the tag,
+  guards tag == version == CHANGELOG head and attaches a slim runtime zip; the
+  README installs from the repo URL (`#v0.1.0` to pin); metadata mirrors the
+  sibling; a light/dark hero pair precedes the tag; no list submission,
+  announcement or branch protection yet. The tag waits on the 04/05
+  implementation and the screenshots.
+
+Cleared without a ticket:
+
+- **Compatibility drift — revisited once the research landed.** ADR-0001 already
+  makes the API canonical whenever it answers, and the CLI answers only when the
+  API cannot, so one read carries one figure and it is the newest available; a
+  changed response shape on either side lands in the unrecognised state from
+  [Expired-login and signed-out states: wording and behaviour](issues/04-expired-and-signed-out-states.md).
+  The 23.43 vs 25.52 gap was never compared at the same moment, so it is not a
+  standing disagreement to arbitrate.
+
 ## Not yet specified
 
-- **Compatibility drift.** How the extension behaves as Kiro's usage response and
-  the CLI's `/usage` text change, and which of the two is the canonical
-  source if they disagree (the CLI showed 23.43 credits while the API had just
-  shown 25.52 — likely just time, unconfirmed). Revisit after the research
-  tickets land.
 - **Other platforms.** macOS/Windows database locations for the CLI.
-- **Screenshots and README polish** once the section is seen in a real
-  OpenChamber.
+- **Per-service file and network declaration.** `apiVersion: 1` can declare only
+  `exec`/`sockets` for a service; if OpenChamber adds a way to declare the files
+  and hosts a service uses, revisit the README and ADR-0002.
+- **README polish beyond the launch hero screenshots**, once the section is seen
+  in a real OpenChamber.
 
 ## Out of scope
 

@@ -23,6 +23,13 @@ conversation history.
   `management.<region>.kiro.dev`). It is not logged, cached on disk or sent
   anywhere else. The wire response carries normalised figures only.
 - Honour `XDG_DATA_HOME`; otherwise `~/.local/share`.
+- **Declarations are advisory.** `permissions.exec: ["kiro-cli"]` is the only
+  service declaration the manifest can carry: it names the one binary the service
+  spawns and appears in the install approval dialog. The SDK states that such
+  lists describe intent and do not confine the process — a service runs with the
+  user's full access — and the manifest cannot declare a service's file or
+  network access. The README therefore states the file, hosts and privilege level
+  in words; the dialog remains authoritative for approval.
 
 This does not widen the local trust boundary: any process running as the user can
 already read that file. The service runs with the user's full access either way;
@@ -36,4 +43,5 @@ the manifest's `exec` declaration is shown at install but does not confine it.
   "missing" and falls back to the CLI.
 - A change in the CLI's table layout degrades to the CLI fallback, not to an
   error.
-- User-facing security wording (README, install approval) is an open map item.
+- User-facing wording lives in the README's **Install** and **Security** sections.
+  The approval dialog's own text is host-owned, not part of this package.
