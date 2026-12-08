@@ -1,0 +1,60 @@
+{
+  "name": "kiro-usage",
+  "version": "0.1.0",
+  "private": false,
+  "description": "OpenChamber Work Status section showing your Kiro plan's credit quota.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "bun@1.4.0",
+  "engines": {
+    "bun": ">=1.4.0"
+  },
+  "keywords": [
+    "openchamber",
+    "kiro",
+    "usage",
+    "credits",
+    "extension"
+  ],
+  "scripts": {
+    "build": "bun run build:status && bun run build:service",
+    "build:status": "openchamber-guest-bundle status/main.ts status/main.js",
+    "build:service": "openchamber-guest-bundle --node service/main.ts service/main.js",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run typecheck && bun run build && bun test",
+    "check:bundles": "bun run build && git diff --exit-code -- status/main.js service/main.js",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "20.14.6",
+    "@openchamber/sdk": "2.1.1",
+    "@types/bun": "1.4.2",
+    "happy-dom": "20.14.6",
+    "typescript": "5.9.3"
+  },
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": {
+      "openchamber": ">=2.0.0"
+    },
+    "contributes": {
+      "panel": {
+        "id": "kiro-usage",
+        "name": "Kiro Usage",
+        "icon": "icon.svg"
+      },
+      "statusSection": {
+        "entry": "status/index.html",
+        "title": "Kiro Usage",
+        "height": 112
+      },
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host",
+        "permissions": {
+          "exec": ["kiro-cli"]
+        }
+      }
+    }
+  }
+}
