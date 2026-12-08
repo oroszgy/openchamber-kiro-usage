@@ -13,7 +13,12 @@ import type { Quota } from './quota.ts';
 /** The slice of `fetch` the service uses, so tests can stub it without `preconnect`. */
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-const TIMEOUT_MS = 10_000;
+/**
+ * One deadline for the whole API read: the primary endpoint and the alternate
+ * share it, so a slow answer cannot spend it twice and push the read past the
+ * host's own 20 s deadline.
+ */
+const TIMEOUT_MS = 5_000;
 const REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
 
 export type ApiResult =
@@ -52,12 +57,13 @@ export async function readUsageLimits(
   if (!region) return { kind: 'unsupported' };
 
   let result: ApiResult = { kind: 'unreachable' };
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   for (const url of endpoints(region, auth.profileArn)) {
     let response: Response;
     try {
       response = await fetchFn(url, {
         headers: { authorization: `Bearer ${auth.accessToken}`, accept: 'application/json' },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal,
       });
     } catch {
       continue;
@@ -100,7 +106,9 @@ export function normalise(body: unknown): Quota | null {
     credits: used !== null && limit !== null ? { used, limit } : null,
     resetDate: reset !== null ? utcDate(reset) : null,
     overage,
-    managedByOrganization: false,
+    // No `GetUsageLimits` field reliably means "organization-managed"; the
+    // reader applies the login-kind policy instead.
+    organizationLogin: null,
     source: 'api',
   };
 }

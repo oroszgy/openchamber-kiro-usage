@@ -22,14 +22,14 @@ export type View = {
   notice: string | null;
 };
 
-export const ORGANIZATION_NOTICE = 'Your plan is managed by your organization.';
+export const ORGANIZATION_NOTICE = 'Signed in through your organization.';
 
 export function buildView(usage: UsageResponse): View {
   const rows: ViewRow[] = [{ label: 'Plan', value: usage.plan }];
   if (usage.credits) rows.push(creditsRow(usage.credits));
   if (usage.resetDate) rows.push(resetRow(usage.resetDate, usage.daysLeft));
   if (usage.overage) rows.push(overageRow(usage.overage));
-  return { rows, notice: usage.managedByOrganization ? ORGANIZATION_NOTICE : null };
+  return { rows, notice: usage.organizationLogin === true ? ORGANIZATION_NOTICE : null };
 }
 
 /** Credits used as a share of the allowance; 0 when there is no allowance. */

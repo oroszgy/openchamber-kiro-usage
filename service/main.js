@@ -11,6 +11,11 @@ import { join } from "node:path";
 var TOKEN_KEY = "kirocli:odic:token";
 var PROFILE_KEY = "api.codewhisperer.profile";
 var EXPIRY_MARGIN_MS = 30000;
+var BUILDER_ID_START_URL = "https://view.awsapps.com/start";
+function loginKind(startUrl) {
+  const url = typeof startUrl === "string" ? startUrl.trim().replace(/\/$/, "") : "";
+  return url && url !== BUILDER_ID_START_URL ? "identity-center" : "builder-id";
+}
 function kiroDatabasePath(env) {
   return join(env.xdgDataHome || join(env.home, ".local", "share"), "kiro-cli", "data.sqlite3");
 }
@@ -23,7 +28,7 @@ async function readKiroAuth(path, now, open = openReadOnly) {
   try {
     database = await open(path);
   } catch {
-    return { kind: "missing" };
+    return { kind: "missing", loginKind: null };
   }
   try {
     const token = json(database.prepare("SELECT value FROM auth_kv WHERE key = ?").get(TOKEN_KEY));
@@ -31,15 +36,17 @@ async function readKiroAuth(path, now, open = openReadOnly) {
     const accessToken = token?.access_token;
     const profileArn = profile?.arn;
     if (typeof accessToken !== "string" || !accessToken)
-      return { kind: "missing" };
+      return { kind: "missing", loginKind: null };
     if (typeof profileArn !== "string" || !profileArn)
-      return { kind: "missing" };
+      return { kind: "missing", loginKind: null };
+    const kind = loginKind(token?.start_url);
     const expiresAt = typeof token?.expires_at === "string" ? Date.parse(token.expires_at) : Number.NaN;
-    if (Number.isNaN(expiresAt) || expiresAt - now.getTime() <= EXPIRY_MARGIN_MS)
-      return { kind: "expired" };
-    return { kind: "ok", auth: { accessToken, profileArn } };
+    if (Number.isNaN(expiresAt) || expiresAt - now.getTime() <= EXPIRY_MARGIN_MS) {
+      return { kind: "expired", loginKind: kind };
+    }
+    return { kind: "ok", auth: { accessToken, profileArn }, loginKind: kind };
   } catch {
-    return { kind: "missing" };
+    return { kind: "missing", loginKind: null };
   } finally {
     try {
       database.close();
@@ -98,7 +105,7 @@ class UsageError extends Error {
 }
 
 // service/kiro-api.ts
-var TIMEOUT_MS = 1e4;
+var TIMEOUT_MS = 5000;
 var REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
 function arnRegion(arn) {
   const region = arn.split(":")[3] ?? "";
@@ -121,12 +128,13 @@ async function readUsageLimits(fetchFn, auth) {
   if (!region)
     return { kind: "unsupported" };
   let result = { kind: "unreachable" };
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   for (const url of endpoints(region, auth.profileArn)) {
     let response;
     try {
       response = await fetchFn(url, {
         headers: { authorization: `Bearer ${auth.accessToken}`, accept: "application/json" },
-        signal: AbortSignal.timeout(TIMEOUT_MS)
+        signal
       });
     } catch {
       continue;
@@ -168,7 +176,7 @@ function normalise(body) {
     credits: used !== null && limit !== null ? { used, limit } : null,
     resetDate: reset !== null ? utcDate(reset) : null,
     overage,
-    managedByOrganization: false,
+    organizationLogin: null,
     source: "api"
   };
 }
@@ -192,9 +200,11 @@ async function readFromCli(run) {
   }
   const output = stripAnsi(`${result.stdout}
 ${result.stderr}`);
-  const quota = parseUsageText(output);
-  if (quota)
-    return quota;
+  const parsed = parseUsageText(output);
+  if (parsed)
+    return parsed;
+  if (result.timedOut)
+    throw new UsageError("upstream_error", "The Kiro CLI timed out.");
   if (LOGIN_HINT.test(output)) {
     throw new UsageError("login_required", "Kiro login is missing or expired. Run `kiro-cli login`.");
   }
@@ -204,7 +214,7 @@ ${result.stderr}`);
   }
   throw new UsageError("unsupported_response", "The Kiro CLI’s /usage output was not recognised.");
 }
-var LOGIN_HINT = /not logged in|kiro-cli login|please log ?in|login required/i;
+var LOGIN_HINT = /not logged in|kiro-cli login|please log ?in|login required|invalid token|AccessDenied(?:Exception|Error)?|expired|unauthori[sz]ed|authentication failed|KIRO_API_KEY/i;
 function parseUsageText(output) {
   const credits = /Credits\s*\(\s*([\d,]*\.?\d+)\s+of\s+([\d,]*\.?\d+)/i.exec(output);
   if (!credits)
@@ -219,12 +229,15 @@ function parseUsageText(output) {
   const plan = parts[1] || "Kiro";
   const overageState = /Overages?:\s*(\w+)/i.exec(output)?.[1]?.toLowerCase();
   return {
-    plan,
-    credits: { used, limit },
-    resetDate: date && isCalendarDate(date) ? date : null,
-    overage: overageState ? { enabled: overageState === "enabled" } : null,
-    managedByOrganization: /managed by your organi[sz]ation/i.test(output),
-    source: "cli"
+    quota: {
+      plan,
+      credits: { used, limit },
+      resetDate: date && isCalendarDate(date) ? date : null,
+      overage: overageState ? { enabled: overageState === "enabled" } : null,
+      organizationLogin: null,
+      source: "cli"
+    },
+    organizationClaim: /managed by your organi[sz]ation/i.test(output)
   };
 }
 function stripAnsi(value) {
@@ -254,12 +267,17 @@ async function read(deps) {
   if (auth.kind === "ok") {
     const api = await readUsageLimits(deps.fetch, auth.auth);
     if (api.kind === "ok")
-      return api.quota;
+      return withLoginKind(api.quota, auth.loginKind, null);
     if (api.kind === "unreachable") {
       throw new UsageError("unreachable", "Kiro’s usage service could not be reached.");
     }
   }
-  return readFromCli(deps.runCli);
+  const cli = await readFromCli(deps.runCli);
+  return withLoginKind(cli.quota, auth.loginKind, cli.organizationClaim);
+}
+function withLoginKind(quota, kind, cliClaim) {
+  const organizationLogin = kind === "identity-center" ? true : kind === "builder-id" ? false : cliClaim;
+  return { ...quota, organizationLogin };
 }
 
 // service/app.ts
@@ -325,13 +343,16 @@ if (!TOKEN) {
 `);
   process.exit(1);
 }
-var CLI_TIMEOUT_MS = 20000;
+var CLI_TIMEOUT_MS = 12000;
 var runCli = (file, args) => new Promise((resolve) => {
-  const child = execFile(file, args, { timeout: CLI_TIMEOUT_MS, maxBuffer: 1e6, env: { ...process.env, NO_COLOR: "1" } }, (failure, stdout, stderr) => {
+  const env = { ...process.env, NO_COLOR: "1" };
+  delete env.BROWSER;
+  delete env.DISPLAY;
+  const child = execFile(file, args, { timeout: CLI_TIMEOUT_MS, maxBuffer: 1e6, env }, (failure, stdout, stderr) => {
     if (failure && failure.code === "ENOENT")
       return resolve(null);
     const code = failure ? typeof failure.code === "number" ? failure.code : 1 : 0;
-    resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+    resolve({ code, stdout: String(stdout), stderr: String(stderr), timedOut: failure?.killed === true });
   });
   child.stdin?.end();
 });

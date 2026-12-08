@@ -10,6 +10,12 @@ import { apiBody } from './fixtures';
 const TOKEN = 'test-token';
 const auth = () => ({ authorization: `Bearer ${TOKEN}` });
 const ARN = 'arn:aws:codewhisperer:eu-central-1:123456789012:profile/ABC';
+const builderIdAuth: AuthRead = { kind: 'ok', auth: { accessToken: 'at-secret', profileArn: ARN }, loginKind: 'builder-id' };
+const identityCenterAuth: AuthRead = {
+  kind: 'ok',
+  auth: { accessToken: 'at-secret', profileArn: ARN },
+  loginKind: 'identity-center',
+};
 
 const CLI_TEXT = `Estimated Usage | resets on 2027-01-01 | KIRO PRO
 Credits (17.30 of 1000 covered in plan), 1.7%
@@ -53,7 +59,7 @@ async function harness(seed: {
     },
     readAuth: async () => {
       h.authReads += 1;
-      return seed.auth ?? { kind: 'ok', auth: { accessToken: 'at-secret', profileArn: ARN } };
+      return seed.auth ?? builderIdAuth;
     },
     runCli: async () => {
       h.cliCalls += 1;
@@ -97,7 +103,7 @@ test('reads the API with the CLI token and answers a normalised body with days l
     resetDate: '2027-01-01',
     daysLeft: 24,
     overage: { enabled: false },
-    managedByOrganization: false,
+    organizationLogin: false,
     source: 'api',
   });
   expect(h.fetchCalls[0]!.bearer).toBe('Bearer at-secret');
@@ -132,15 +138,40 @@ test('concurrent requests share one read', async () => {
 });
 
 test.each([
-  ['an expired token', { kind: 'expired' } as AuthRead],
-  ['no login in the database', { kind: 'missing' } as AuthRead],
-])('%s falls back to the CLI without calling the API', async (_name, authRead) => {
+  ['an expired token', { kind: 'expired', loginKind: 'builder-id' } as AuthRead, false],
+  ['no login in the database', { kind: 'missing', loginKind: null } as AuthRead, true],
+])('%s falls back to the CLI without calling the API', async (_name, authRead, organizationLogin) => {
   const h = await harness({ auth: authRead, api: () => ok() });
   const { status, body } = await usage(h);
   expect(status).toBe(200);
-  expect(body).toMatchObject({ source: 'cli', plan: 'KIRO PRO', managedByOrganization: true, daysLeft: 24 });
+  expect(body).toMatchObject({ source: 'cli', plan: 'KIRO PRO', organizationLogin, daysLeft: 24 });
   expect(h.fetchCalls).toHaveLength(0);
   expect(h.cliCalls).toBe(1);
+});
+
+test('the login kind decides the notice on the API read too', async () => {
+  for (const [authRead, organizationLogin] of [
+    [builderIdAuth, false],
+    [identityCenterAuth, true],
+  ] as const) {
+    const h = await harness({ auth: authRead, api: () => ok() });
+    expect((await usage(h)).body.organizationLogin).toBe(organizationLogin);
+  }
+});
+
+test('a known login kind beats the CLI text; an unknown kind trusts it', async () => {
+  const withNotice = { code: 0, stdout: CLI_TEXT, stderr: '' };
+  const withoutNotice = { code: 0, stdout: CLI_TEXT.replace(/Your plan.*\n/, ''), stderr: '' };
+  const cases: Array<[AuthRead, typeof withNotice, boolean]> = [
+    [{ kind: 'expired', loginKind: 'builder-id' }, withNotice, false],
+    [{ kind: 'expired', loginKind: 'identity-center' }, withoutNotice, true],
+    [{ kind: 'missing', loginKind: null }, withNotice, true],
+    [{ kind: 'missing', loginKind: null }, withoutNotice, false],
+  ];
+  for (const [authRead, cli, organizationLogin] of cases) {
+    const h = await harness({ auth: authRead, cli });
+    expect((await usage(h)).body.organizationLogin).toBe(organizationLogin);
+  }
 });
 
 test.each([401, 403])('a %d from the API falls back to the CLI', async (code) => {
@@ -165,7 +196,7 @@ test('an unreachable API is an error, not a CLI fallback', async () => {
 
 test('an expired login the CLI cannot refresh is login_required, with an actionable message', async () => {
   const h = await harness({
-    auth: { kind: 'expired' },
+    auth: { kind: 'expired', loginKind: 'builder-id' },
     cli: { code: 1, stdout: '', stderr: 'Not logged in. Run kiro-cli login' },
   });
   const { status, body } = await usage(h);
@@ -177,14 +208,14 @@ test('an expired login the CLI cannot refresh is login_required, with an actiona
 });
 
 test('no database and no CLI is kiro_cli_missing', async () => {
-  const h = await harness({ auth: { kind: 'missing' }, cli: null });
+  const h = await harness({ auth: { kind: 'missing', loginKind: null }, cli: null });
   expect((await usage(h)).body.error.code).toBe('kiro_cli_missing');
 });
 
 test('a failure is cached only briefly, so a login fixed in the CLI shows up quickly', async () => {
   let signedIn = false;
   const h = await harness({
-    auth: { kind: 'missing' },
+    auth: { kind: 'missing', loginKind: null },
     cli: () => (signedIn ? { code: 0, stdout: CLI_TEXT, stderr: '' } : { code: 1, stdout: '', stderr: 'Not logged in' }),
   });
   expect((await usage(h)).status).toBe(502);
@@ -196,7 +227,7 @@ test('a failure is cached only briefly, so a login fixed in the CLI shows up qui
 });
 
 test('an unexpected error becomes a generic upstream_error with no internals', async () => {
-  const h = await harness({ auth: { kind: 'missing' }, cli: () => { throw new Error('secret path /home/x'); } });
+  const h = await harness({ auth: { kind: 'missing', loginKind: null }, cli: () => { throw new Error('secret path /home/x'); } });
   const original = console.error;
   console.error = () => {};
   try {

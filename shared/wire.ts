@@ -24,8 +24,9 @@ export type Overage = { enabled: boolean; cap?: number; rate?: number };
  *
  * `resetDate` is the UTC calendar date (`YYYY-MM-DD`) the allowance resets;
  * `daysLeft` counts from the host's local today and is `0` on the reset day.
- * `managedByOrganization` is `true` only when the source said so (the CLI
- * prints it; the API response has no field the extension trusts for it).
+ * `organizationLogin` follows the login kind (IAM Identity Center is an
+ * organization login, Builder ID is not); `null` means the login could not tell
+ * and the CLI fallback did not say.
  */
 export type UsageResponse = {
   plan: string;
@@ -33,7 +34,7 @@ export type UsageResponse = {
   resetDate: string | null;
   daysLeft: number | null;
   overage: Overage | null;
-  managedByOrganization: boolean;
+  organizationLogin: boolean | null;
   source: UsageSource;
 };
 

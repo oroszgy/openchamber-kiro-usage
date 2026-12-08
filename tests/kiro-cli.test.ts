@@ -9,23 +9,25 @@ Your plan is managed by your organization's administrator.
 
 test('parses the verified /usage text', () => {
   expect(parseUsageText(sample)).toEqual({
-    plan: 'KIRO PRO',
-    credits: { used: 17.3, limit: 1000 },
-    resetDate: '2027-01-01',
-    overage: { enabled: false },
-    managedByOrganization: true,
-    source: 'cli',
+    quota: {
+      plan: 'KIRO PRO',
+      credits: { used: 17.3, limit: 1000 },
+      resetDate: '2027-01-01',
+      overage: { enabled: false },
+      organizationLogin: null,
+      source: 'cli',
+    },
+    organizationClaim: true,
   });
 });
 
-test('the organization notice is absent when the CLI does not print it', () => {
-  const quota = parseUsageText(sample.replace(/Your plan.*\n/, ''));
-  expect(quota?.managedByOrganization).toBe(false);
+test('the organization notice is a claim beside the quota, absent when not printed', () => {
+  expect(parseUsageText(sample)?.organizationClaim).toBe(true);
+  expect(parseUsageText(sample.replace(/Your plan.*\n/, ''))?.organizationClaim).toBe(false);
 });
 
 test('tolerates ANSI-free variations: thousands separators, enabled overages, no header', () => {
-  const quota = parseUsageText('Credits (1,250.5 of 10,000 covered in plan), 12%\nOverages: Enabled');
-  expect(quota).toMatchObject({
+  expect(parseUsageText('Credits (1,250.5 of 10,000 covered in plan), 12%\nOverages: Enabled')?.quota).toMatchObject({
     plan: 'Kiro',
     credits: { used: 1250.5, limit: 10000 },
     resetDate: null,
@@ -34,7 +36,7 @@ test('tolerates ANSI-free variations: thousands separators, enabled overages, no
 });
 
 test('an impossible reset date is dropped, not shown', () => {
-  expect(parseUsageText(sample.replace('2027-01-01', '2027-13-45'))?.resetDate).toBeNull();
+  expect(parseUsageText(sample.replace('2027-01-01', '2027-13-45'))?.quota.resetDate).toBeNull();
 });
 
 test('text without a credits line is not recognised', () => {
@@ -50,7 +52,7 @@ test('readFromCli runs the fixed command and strips ANSI escapes', async () => {
   });
   expect(calls).toEqual([[CLI_COMMAND, CLI_ARGS]]);
   expect(CLI_ARGS).toEqual(['chat', '--no-interactive', '/usage']);
-  expect(quota.credits).toEqual({ used: 17.3, limit: 1000 });
+  expect(quota.quota.credits).toEqual({ used: 17.3, limit: 1000 });
 });
 
 test('a missing binary, a login problem and odd output are told apart', async () => {
@@ -75,3 +77,24 @@ async function told(): Promise<void> {
     readFromCli(async () => ({ code: 0, stdout: 'something new', stderr: '' })),
   ).rejects.toMatchObject({ code: 'unsupported_response' });
 }
+
+test('a login failure the CLI reports with exit 0 is still login_required', async () => {
+  const outputs = [
+    'Failed to retrieve usage information: AccessDeniedError [AccessDeniedException]: Invalid token',
+    'Not logged in. Set the KIRO_API_KEY environment variable first.',
+    'your session has expired',
+    'Unauthorized',
+    'Authentication failed',
+  ];
+  for (const stdout of outputs) {
+    await expect(readFromCli(async () => ({ code: 0, stdout, stderr: '' }))).rejects.toMatchObject({
+      code: 'login_required',
+    });
+  }
+});
+
+test('a killed CLI is reported as a timeout, not a login problem', async () => {
+  await expect(
+    readFromCli(async () => ({ code: 1, stdout: 'Not logged in', stderr: '', timedOut: true })),
+  ).rejects.toMatchObject({ code: 'upstream_error', message: 'The Kiro CLI timed out.' });
+});

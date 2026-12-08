@@ -8,7 +8,7 @@ const base: UsageResponse = {
   resetDate: '2027-01-01',
   daysLeft: 24,
   overage: { enabled: false },
-  managedByOrganization: false,
+  organizationLogin: false,
   source: 'api',
 };
 
@@ -47,9 +47,13 @@ test('enabled overages show the cap and rate', () => {
 });
 
 test('absent parts leave their rows out; the organization notice follows the flag', () => {
-  const view = buildView({ ...base, credits: null, resetDate: null, daysLeft: null, overage: null, managedByOrganization: true });
+  const view = buildView({ ...base, credits: null, resetDate: null, daysLeft: null, overage: null, organizationLogin: true });
   expect(view.rows).toEqual([{ label: 'Plan', value: 'KIRO PRO' }]);
   expect(view.notice).toBe(ORGANIZATION_NOTICE);
+});
+
+test('a null login kind shows no notice: the claim needs a known login', () => {
+  expect(buildView({ ...base, organizationLogin: null }).notice).toBeNull();
 });
 
 test('formatting helpers', () => {

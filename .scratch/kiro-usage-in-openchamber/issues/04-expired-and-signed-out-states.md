@@ -109,5 +109,13 @@ code's line, the stale line on a failed refresh, Retry, and the spinner only
 while loading. This is user-observable: bump the version and add a CHANGELOG
 entry in the release commit, with regenerated bundles (`bun run check`).
 
+### Implementation note
+
+The wire carries no timeout code, so `upstream_error` is the one code whose
+sentence the service chooses — “The Kiro CLI timed out.” or “The Kiro CLI could
+not report usage.” — and the guest shows it; every other service code uses the
+guest's table, and an unknown host code stays generic rather than showing SDK
+internals. A state row is one flex row, so the message and Retry share 28 px.
+
 No ADR: the choices are reversible and carry no surprising trade-off beyond the
 host deadline, which this Answer records.

@@ -16,10 +16,15 @@ test('normalises the verified response and drops everything else', () => {
     credits: { used: 17.3, limit: 1000 },
     resetDate: '2027-01-01',
     overage: { enabled: false },
-    managedByOrganization: false,
+    organizationLogin: null,
     source: 'api',
   });
   expect(JSON.stringify(quota)).not.toContain('example.com');
+});
+
+test('the API cannot say whether the login is organizational', () => {
+  const quota = normalise(apiBody);
+  expect(quota?.organizationLogin).toBeNull();
 });
 
 test('enabled overages carry the cap and rate', () => {
@@ -71,6 +76,17 @@ test('falls back to the management endpoint on a network error or a 5xx', async 
 
   const unavailable = await readUsageLimits(async () => json({}, 503), auth);
   expect(unavailable.kind).toBe('unreachable');
+});
+
+test('both endpoints share one 5 s deadline, so the worst case stays inside the host budget', async () => {
+  const signals: AbortSignal[] = [];
+  const result = await readUsageLimits(async (_input, init) => {
+    signals.push(init?.signal as AbortSignal);
+    throw new TypeError('fetch failed');
+  }, auth);
+  expect(result.kind).toBe('unreachable');
+  expect(signals).toHaveLength(2);
+  expect(signals[0]).toBe(signals[1]);
 });
 
 test('401 and 403 stop at once as unauthorized, without trying the other endpoint', async () => {

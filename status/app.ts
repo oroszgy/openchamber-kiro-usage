@@ -7,15 +7,48 @@
  * read already on screen is kept until the next one lands — a refresh never
  * blanks the figures or resizes the frame — and a burst of pushes collapses into
  * one request (the service caches for about a minute besides).
+ *
+ * Failures are one 28 px row: the section's own sentence for the code, plus
+ * Retry. A failed refresh keeps the figures and appends one cause-aware line
+ * instead of replacing them. Loading is a spinner beside its line; a background
+ * refresh is silent.
  */
 import type { HostClient } from '@openchamber/sdk';
 import { applyHostReady } from '@openchamber/sdk/ui';
-import { buildView, type ViewRow } from './view-model.ts';
+import { buildView, type View, type ViewRow } from './view-model.ts';
 import type { UsageResponse } from '../shared/wire.ts';
 
 export type GuestHost = Pick<HostClient, 'onReady' | 'serviceRequest' | 'setHeight'>;
 
 const ROW_HEIGHT = 28;
+
+/**
+ * The guest's copy, keyed by wire code. `upstream_error` is deliberately absent:
+ * the service chooses that sentence (a CLI timeout reads differently from a
+ * failed read), and a code the guest does not know keeps it too.
+ */
+const ERROR_COPY: Record<string, string> = {
+  login_required: 'Kiro login expired — run kiro-cli login.',
+  kiro_cli_missing: 'Install kiro-cli, then sign in.',
+  unreachable: "Can't reach Kiro's usage service.",
+  unsupported_response: "Kiro's usage format isn't recognised.",
+  NOT_GRANTED: 'Approve Kiro usage in Settings.',
+  NO_SERVICE: "Kiro usage service isn't running.",
+  SERVICE_FAILED: 'Kiro usage service failed to start.',
+  HOST_TIMEOUT: 'Kiro usage took too long.',
+  REQUEST_FAILED: "Kiro usage service didn't answer.",
+};
+
+/** The service's own codes: their message is deliberate copy, not internals. */
+const SERVICE_CODES = new Set([
+  'login_required',
+  'kiro_cli_missing',
+  'unreachable',
+  'unsupported_response',
+  'upstream_error',
+]);
+
+const GENERIC = "Kiro usage couldn't be read.";
 
 export function start(host: GuestHost, root: HTMLElement): void {
   let generation = 0;
@@ -23,6 +56,8 @@ export function start(host: GuestHost, root: HTMLElement): void {
   let inFlight = false;
   let queued = false;
   let lastHeight = 0;
+  /** The last successful view, kept so a failed refresh can redraw it. */
+  let lastView: View | null = null;
 
   host.onReady((ctx) => {
     applyHostReady(ctx, document.documentElement);
@@ -49,13 +84,17 @@ export function start(host: GuestHost, root: HTMLElement): void {
     try {
       const answer = await host.serviceRequest({ method: 'GET', path: '/usage' });
       if (mine !== generation) return;
-      if (answer.status >= 400) throw new Error(errorMessage(answer.body, answer.status));
+      if (answer.status >= 400) throw serviceFailure(answer.body, answer.status);
       showUsage(JSON.parse(answer.body) as UsageResponse);
       painted = true;
     } catch (cause) {
       if (mine !== generation) return;
-      // A failed refresh keeps the last figures; only an empty view shows it.
-      if (painted) return;
+      // A failed refresh keeps the last figures and marks them; only an empty
+      // view shows the failure on its own.
+      if (painted) {
+        showStale(cause);
+        return;
+      }
       showError(cause);
       painted = true;
     } finally {
@@ -68,30 +107,42 @@ export function start(host: GuestHost, root: HTMLElement): void {
   }
 
   function showLoading(): void {
-    root.replaceChildren(line('kiu-hint', 'Loading Kiro usage…'));
+    const spinner = document.createElement('span');
+    spinner.className = 'kiu-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    root.replaceChildren(stateRow(spinner, textSpan('kiu-hint', 'Loading Kiro usage…')));
     setHeight(ROW_HEIGHT);
   }
 
   function showUsage(usage: UsageResponse): void {
-    const view = buildView(usage);
+    lastView = buildView(usage);
+    paint(lastView, null);
+  }
+
+  /** Old figures stay; one line says the refresh failed and offers Retry. */
+  function showStale(cause: unknown): void {
+    if (!lastView) return;
+    const line = errorCode(cause) === 'login_required' ? 'Not signed in — last figures.' : "Couldn't refresh — last figures.";
+    paint(lastView, line);
+  }
+
+  function paint(view: View, stale: string | null): void {
     const nodes: Node[] = view.rows.map(rowLine);
     if (view.notice) nodes.push(line('kiu-hint', view.notice));
+    if (stale) nodes.push(stateRow(textSpan('kiu-hint', stale), retryButton()));
     root.replaceChildren(...nodes);
     setHeight(nodes.length * ROW_HEIGHT);
   }
 
   function showError(cause: unknown): void {
-    root.replaceChildren(
-      line('kiu-error', cause instanceof Error ? cause.message : String(cause)),
-      actionButton('kiu-retry', 'Retry', () => retry()),
-    );
-    // The message may wrap; the host frame scrolls rather than clips.
-    setHeight(ROW_HEIGHT * 2);
+    root.replaceChildren(stateRow(textSpan('kiu-error', failureText(cause)), retryButton()));
+    setHeight(ROW_HEIGHT);
   }
 
-  /** Retry is a fresh start: blank to the loading line so it reads as work. */
+  /** Retry is a fresh start: blank to the loading row so it reads as work. */
   function retry(): void {
     painted = false;
+    showLoading();
     requestRefresh();
   }
 
@@ -103,16 +154,43 @@ export function start(host: GuestHost, root: HTMLElement): void {
       // A host that refuses the height keeps its default; not a failure.
     });
   }
+
+  function retryButton(): HTMLButtonElement {
+    return actionButton('kiu-retry', 'Retry', () => retry());
+  }
 }
 
-function errorMessage(body: string, status: number): string {
+/** A non-2xx answer as an error carrying the service's code, when it has one. */
+function serviceFailure(body: string, status: number): Error {
   try {
-    const parsed = JSON.parse(body) as { error?: { message?: string } };
-    if (parsed.error?.message) return parsed.error.message;
+    const parsed = JSON.parse(body) as { error?: { code?: unknown; message?: unknown } };
+    const message = parsed.error?.message;
+    if (typeof message === 'string' && message) {
+      const failure = new Error(message) as Error & { code?: string };
+      if (typeof parsed.error?.code === 'string') failure.code = parsed.error.code;
+      return failure;
+    }
   } catch {
     // Not JSON: fall through to the generic text.
   }
-  return `The service returned ${status}.`;
+  return new Error(`The service returned ${status}.`);
+}
+
+/** The SDK's refusal carries a code; so does one of ours. */
+function errorCode(cause: unknown): string | undefined {
+  const code = cause && typeof cause === 'object' ? (cause as { code?: unknown }).code : undefined;
+  return typeof code === 'string' ? code : undefined;
+}
+
+function failureText(cause: unknown): string {
+  const code = errorCode(cause);
+  const copy = code ? ERROR_COPY[code] : undefined;
+  if (copy) return copy;
+  const message = cause instanceof Error && cause.message ? cause.message : null;
+  // A service code outside the table still chose its sentence; an unknown host
+  // code does not, so it stays generic rather than showing SDK internals.
+  if (!code || SERVICE_CODES.has(code)) return message ?? GENERIC;
+  return GENERIC;
 }
 
 function line(className: string, text: string): HTMLParagraphElement {
@@ -122,7 +200,23 @@ function line(className: string, text: string): HTMLParagraphElement {
   return node;
 }
 
-/** A section-styled action control; the flex column must not stretch it. */
+function textSpan(className: string, text: string): HTMLSpanElement {
+  const node = document.createElement('span');
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+/** One 28 px state row: a spinner or a message, plus an optional action. */
+function stateRow(first: HTMLElement, second?: HTMLElement): HTMLParagraphElement {
+  const row = document.createElement('p');
+  row.className = 'kiu-state';
+  row.append(first);
+  if (second) row.append(second);
+  return row;
+}
+
+/** A section-styled action control; the flex row must not stretch it. */
 function actionButton(className: string, label: string, onClick: () => void): HTMLButtonElement {
   const node = document.createElement('button');
   node.type = 'button';

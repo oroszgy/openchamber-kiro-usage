@@ -13,10 +13,17 @@ export const CLI_COMMAND = 'kiro-cli';
 export const CLI_ARGS = ['chat', '--no-interactive', '/usage'];
 
 /** `null` when the binary is not on PATH. */
-export type CliRun = { code: number; stdout: string; stderr: string } | null;
+export type CliRun = { code: number; stdout: string; stderr: string; timedOut?: boolean } | null;
 export type RunCli = (file: string, args: string[]) => Promise<CliRun>;
 
-export async function readFromCli(run: RunCli): Promise<Quota> {
+/**
+ * The parsed quota plus the CLI's own organization claim. The quota cannot say
+ * it (the login kind can), so the claim is kept beside it for the reader to use
+ * when the login kind is unknown.
+ */
+export type CliParse = { quota: Quota; organizationClaim: boolean };
+
+export async function readFromCli(run: RunCli): Promise<CliParse> {
   const result = await run(CLI_COMMAND, CLI_ARGS);
   if (!result) {
     throw new UsageError(
@@ -25,8 +32,10 @@ export async function readFromCli(run: RunCli): Promise<Quota> {
     );
   }
   const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
-  const quota = parseUsageText(output);
-  if (quota) return quota;
+  const parsed = parseUsageText(output);
+  if (parsed) return parsed;
+  // A killed child may leave partial output; the timeout is the real cause.
+  if (result.timedOut) throw new UsageError('upstream_error', 'The Kiro CLI timed out.');
   if (LOGIN_HINT.test(output)) {
     throw new UsageError('login_required', 'Kiro login is missing or expired. Run `kiro-cli login`.');
   }
@@ -37,7 +46,12 @@ export async function readFromCli(run: RunCli): Promise<Quota> {
   throw new UsageError('unsupported_response', 'The Kiro CLI’s /usage output was not recognised.');
 }
 
-const LOGIN_HINT = /not logged in|kiro-cli login|please log ?in|login required/i;
+/**
+ * Signed out, and the exit-0 invalid-token answer. Only consulted when no
+ * credits line parsed, so ordinary output cannot trip it.
+ */
+const LOGIN_HINT =
+  /not logged in|kiro-cli login|please log ?in|login required|invalid token|AccessDenied(?:Exception|Error)?|expired|unauthori[sz]ed|authentication failed|KIRO_API_KEY/i;
 
 /**
  * Parse the `/usage` text:
@@ -49,7 +63,7 @@ const LOGIN_HINT = /not logged in|kiro-cli login|please log ?in|login required/i
  *
  * Only the credits line is required; the other lines degrade to absent.
  */
-export function parseUsageText(output: string): Quota | null {
+export function parseUsageText(output: string): CliParse | null {
   const credits = /Credits\s*\(\s*([\d,]*\.?\d+)\s+of\s+([\d,]*\.?\d+)/i.exec(output);
   if (!credits) return null;
   const used = Number((credits[1] ?? '').replaceAll(',', ''));
@@ -64,12 +78,15 @@ export function parseUsageText(output: string): Quota | null {
   const overageState = /Overages?:\s*(\w+)/i.exec(output)?.[1]?.toLowerCase();
 
   return {
-    plan,
-    credits: { used, limit },
-    resetDate: date && isCalendarDate(date) ? date : null,
-    overage: overageState ? { enabled: overageState === 'enabled' } : null,
-    managedByOrganization: /managed by your organi[sz]ation/i.test(output),
-    source: 'cli',
+    quota: {
+      plan,
+      credits: { used, limit },
+      resetDate: date && isCalendarDate(date) ? date : null,
+      overage: overageState ? { enabled: overageState === 'enabled' } : null,
+      organizationLogin: null,
+      source: 'cli',
+    },
+    organizationClaim: /managed by your organi[sz]ation/i.test(output),
   };
 }
 

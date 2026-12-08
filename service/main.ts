@@ -27,18 +27,29 @@ if (!TOKEN) {
   process.exit(1);
 }
 
-const CLI_TIMEOUT_MS = 20_000;
+/**
+ * The CLI's budget. The API read can spend 5 s of the host's 20 s
+ * `serviceRequest` deadline, so the fallback must end well inside it — a slow
+ * read then lands on the section's own "timed out" line, not a bare host timeout.
+ */
+const CLI_TIMEOUT_MS = 12_000;
 
 const runCli: RunCli = (file, args) =>
   new Promise((resolve) => {
+    const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
+    // An older CLI can try to open a browser on a login problem, which would
+    // hang a headless fallback; the child never gets a display to open one on.
+    delete env.BROWSER;
+    delete env.DISPLAY;
     const child = execFile(
       file,
       args,
-      { timeout: CLI_TIMEOUT_MS, maxBuffer: 1_000_000, env: { ...process.env, NO_COLOR: '1' } },
+      { timeout: CLI_TIMEOUT_MS, maxBuffer: 1_000_000, env },
       (failure, stdout, stderr) => {
         if (failure && (failure as NodeJS.ErrnoException).code === 'ENOENT') return resolve(null);
         const code = failure ? (typeof failure.code === 'number' ? failure.code : 1) : 0;
-        resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+        // `execFile` sets `killed` when its timeout killed the child.
+        resolve({ code, stdout: String(stdout), stderr: String(stderr), timedOut: failure?.killed === true });
       },
     );
     // The CLI must never wait on a prompt.
