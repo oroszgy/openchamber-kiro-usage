@@ -1,0 +1,82 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  # A run can fail after the tag exists (zip, Release, a transient error).
+  # Re-running the workflow for that tag republishes without moving it.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to publish
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+      # Same pinned Bun as check.yml: setup-bun reads `packageManager`.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run check:bundles
+      - name: Verify the tag matches the manifest and the changelog
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "v$version" = "$TAG" || {
+            echo "tag $TAG does not match package.json version $version"
+            exit 1
+          }
+          grep -q "^## $version " CHANGELOG.md || {
+            echo "CHANGELOG.md has no section for $version"
+            exit 1
+          }
+      - name: Build the release zip
+        run: |
+          version=$(node -p "require('./package.json').version")
+          name="openchamber-kiro-usage-$version"
+          mkdir -p "dist/$name/status" "dist/$name/service"
+          cp package.json README.md LICENSE icon.svg icon-dark.svg "dist/$name/"
+          # Only what the host serves: the section's HTML and built script, the
+          # built service. No sources, tests or node_modules.
+          cp status/index.html status/main.js "dist/$name/status/"
+          cp service/main.js "dist/$name/service/"
+          (cd dist && zip -qr "$name.zip" "$name")
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          name="openchamber-kiro-usage-$version"
+          # The annotated tag's first line is the release title, e.g.
+          # "v0.1.0 — first public release".
+          title=$(git for-each-ref "refs/tags/$TAG" --format='%(contents:subject)')
+          if [ -z "$title" ]; then title="$TAG"; fi
+          {
+            awk -v version="$version" '
+              index($0, "## " version " ") == 1 { found = 1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md | sed -e '/./,$!d'
+            printf '\n**Install.** In OpenChamber, open Settings → Extensions, paste\n'
+            printf '`https://github.com/oroszgy/openchamber-kiro-usage` into\n'
+            printf '**Folder, ZIP, or URL**, and choose **Add**. Pin this release with\n'
+            printf '`https://github.com/oroszgy/openchamber-kiro-usage#%s`, or\n' "$TAG"
+            printf 'install the `%s.zip` asset below.\n' "$name"
+          } > notes.md
+          # Idempotent: a re-run edits the existing Release instead of failing.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$title" --notes-file notes.md
+            gh release upload "$TAG" "dist/$name.zip" --clobber
+          else
+            gh release create "$TAG" "dist/$name.zip" --verify-tag \
+              --title "$title" --notes-file notes.md
+          fi
