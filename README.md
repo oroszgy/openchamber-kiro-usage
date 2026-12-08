@@ -37,7 +37,7 @@ because OpenChamber never compiles an extension.
 ## How it reads your quota
 
 1. The service opens the Kiro CLI's database
-   (`~/.local/share/kiro-cli/data.sqlite3`, or under `$XDG_DATA_HOME`)
+   (`~/.local/share/kiro-cli/data.sqlite3`)
    **read-only** and takes the access token and the selected profile.
 2. It calls Kiro's `GetUsageLimits` for that profile. The endpoint region comes
    from the profile ARN: `q.<region>.amazonaws.com`, then
@@ -71,8 +71,9 @@ If you are signed out, the section says so and tells you to run `kiro-cli login`
 ## Limitations
 
 - **Account-wide.** The same figures show in every project.
-- **Linux/macOS path.** The CLI database is looked up under `~/.local/share` (or
-  `$XDG_DATA_HOME`); other layouts fall back to the CLI.
+- **Linux/macOS path.** The CLI database is looked up under `~/.local/share`. OpenChamber
+  does not pass `XDG_DATA_HOME` to the service, so a relocated database falls back to the
+  CLI. `kiro-cli` must be on the PATH OpenChamber was launched with.
 - **Organization notice from the CLI only.** The API read has no field the
   extension trusts for it, so the notice appears when the CLI fallback produced
   the figures.
