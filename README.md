@@ -4,7 +4,7 @@ An [OpenChamber](https://openchamber.dev) extension that adds your
 [Kiro](https://kiro.dev) plan's credit quota to OpenChamber's native **Usage**
 section inside the chat's **Work Status** panel — and to the Usage settings
 page, desktop tray and phone view. It is a native quota provider, not a
-separate section: one provider group called **Kiro Usage**, no rail panel, no
+separate section: one provider group called **Kiro**, no rail panel, no
 toolbar icon.
 
 <!-- Screenshots in docs/images show the pre-0.2 separate section. Recapture them
@@ -44,7 +44,7 @@ In OpenChamber, open **Settings → Extensions**, paste this repository's URL in
 https://github.com/oroszgy/openchamber-kiro-usage
 ```
 
-Approve the extension and **allow its local service**. **Kiro Usage** then
+Approve the extension and **allow its local service**. **Kiro** then
 appears as a provider inside the native **Usage** section of Work Status, and in
 the other native usage surfaces. Installed from a git URL, the extension updates
 itself: when the version bumps, the card offers **Update**. Add a release tag to
@@ -114,7 +114,7 @@ If you are signed out, the provider line says so and tells you to run
 ## Limitations
 
 - **Account-wide.** The same figures show in every project.
-- **Work Status row labels.** The provider group is always headed **Kiro Usage**
+- **Work Status row labels.** The provider group is always headed **Kiro**
   (the manifest name), and the Credits and Overages labels are English text
   built for the row (for example `Credits 709.6 of 1,000` and
   `Overages · cap 10,000 · $0.04/credit`); they are not translated.

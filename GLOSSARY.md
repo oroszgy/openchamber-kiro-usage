@@ -11,7 +11,7 @@ not part of the extension (v1 scope: account quota only).
 
 **Usage section**:
 OpenChamber's built-in Work Status section (and its related Usage surfaces) that
-lists provider usage; Kiro Usage appears in it as a native provider group.
+lists provider usage; Kiro appears in it as a native provider group.
 _Avoid_: Native usage, standard usage section (as a term for Kiro's UI)
 
 **Quota provider**:

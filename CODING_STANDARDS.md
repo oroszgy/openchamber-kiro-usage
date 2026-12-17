@@ -66,5 +66,6 @@ hand; regenerate and commit it instead.
 - **Use `GLOSSARY.md` terms**, and avoid their `_Avoid_` synonyms (e.g. say
   _Credits_, not _requests_ or _invocations_; _Allowance_, not _limit_ or _quota_
   for the plan's included amount).
-- **The extension is "Kiro Usage"** — that exact name is the panel name and the
-  native quota provider group header.
+- **The extension is "Kiro Usage", but its provider is "Kiro"** — the panel
+  name and native quota provider group header omit the word _Usage_, since it
+  sits inside the Usage section.

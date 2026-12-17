@@ -10,7 +10,7 @@ and days left, and overage state. It has no rail panel and no separate Work
 Status section: the `contributes.panel` block in `package.json` is the manifest's
 required identity block (id, name, icon) and carries no `entry`;
 `contributes.quota: { providers: [] }` with `service.provides: ["quota"]` makes
-the service a quota provider, so the host draws a native **Kiro Usage** provider
+the service a quota provider, so the host draws a native **Kiro** provider
 group.
 
 The 0.1.0 extension drew its own Work Status section frame; 0.2.0 replaced that

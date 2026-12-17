@@ -1,6 +1,6 @@
 {
   "name": "kiro-usage",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": false,
   "description": "OpenChamber Usage provider showing your Kiro plan's credit quota.",
   "license": "MIT",
@@ -45,7 +45,7 @@
     "contributes": {
       "panel": {
         "id": "kiro-usage",
-        "name": "Kiro Usage",
+        "name": "Kiro",
         "icon": "icon.svg"
       },
       "service": {

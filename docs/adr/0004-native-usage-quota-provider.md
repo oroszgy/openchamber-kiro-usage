@@ -48,7 +48,7 @@ The host contract has limits we had to design around:
   login-kind classification is removed.
 - **Native errors and refresh.** Expected Kiro failures answer HTTP 200 with the
   envelope's `ok: true` and the provider result `ok: false` carrying the existing
-  cause-aware one-line copy; the host renders it beside **Kiro Usage**. The Usage
+  cause-aware one-line copy; the host renders it beside **Kiro**. The Usage
   section's refresh button drives reads; the custom spinner, stale line and Retry
   button are removed. Unexpected errors log locally and return an envelope-level
   `ok: false` with a generic sentence.
@@ -68,7 +68,7 @@ The host contract has limits we had to design around:
   longer ships or serves a section frame.
 - Hosts older than 2.7.0 refuse the extension as host-too-old rather than
   silently showing nothing.
-- The provider group header is always **Kiro Usage**, and row labels are English
+- The provider group header is always **Kiro**, and row labels are English
   text built by the extension (including the used/allowance and overage details),
   so they do not localise.
 - The Plan row is absent from Work Status; the organization notice is gone from

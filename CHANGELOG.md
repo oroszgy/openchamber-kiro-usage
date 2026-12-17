@@ -6,6 +6,13 @@ version follows [Semantic Versioning](https://semver.org/) — minor for a featu
 patch for a fix. The bump and the entry land in the same commit as the change; see
 the Versioning section of `AGENTS.md`.
 
+## 0.2.1 — 2026-12-17
+
+### Fixed
+
+- **Provider group name.** The provider is now labelled **Kiro** instead of
+  **Kiro Usage** inside the Usage section, matching the built-in providers.
+
 ## 0.2.0 — 2026-12-17
 
 ### Changed
