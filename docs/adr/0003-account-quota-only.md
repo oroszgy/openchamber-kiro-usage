@@ -21,3 +21,8 @@ picker, history or per-session figure.
 
 - One small service route (`/usage`) and one wire type.
 - Anything per-session needs its own source and ADR.
+
+**Update (0.2.0, ADR-0004).** The quota remains account-only. In the native
+Usage provider the Plan row and organization notice are not shown in Work Status
+(Plan travels as `planLabel`); the provider rows are Credits, Resets and
+Overages, and the service route is `POST /quota`.

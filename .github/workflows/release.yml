@@ -43,11 +43,10 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version")
           name="openchamber-kiro-usage-$version"
-          mkdir -p "dist/$name/status" "dist/$name/service"
+          mkdir -p "dist/$name/service"
           cp package.json README.md LICENSE icon.svg icon-dark.svg "dist/$name/"
-          # Only what the host serves: the section's HTML and built script, the
-          # built service. No sources, tests or node_modules.
-          cp status/index.html status/main.js "dist/$name/status/"
+          # Only what the host serves: the built service and the manifest's
+          # assets. No sources, tests or node_modules.
           cp service/main.js "dist/$name/service/"
           (cd dist && zip -qr "$name.zip" "$name")
       - name: Publish the GitHub Release

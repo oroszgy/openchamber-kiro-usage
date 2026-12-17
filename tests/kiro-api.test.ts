@@ -5,7 +5,6 @@ import { arnRegion, normalise, readUsageLimits } from '../service/kiro-api';
 const ARN = 'arn:aws:codewhisperer:eu-central-1:123456789012:profile/ABC';
 const auth = { accessToken: 'at-secret', profileArn: ARN };
 
-
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -15,16 +14,11 @@ test('normalises the verified response and drops everything else', () => {
     plan: 'KIRO PRO',
     credits: { used: 17.3, limit: 1000 },
     resetDate: '2027-01-01',
+    resetAt: 1798761600 * 1000,
     overage: { enabled: false },
-    organizationLogin: null,
     source: 'api',
   });
   expect(JSON.stringify(quota)).not.toContain('example.com');
-});
-
-test('the API cannot say whether the login is organizational', () => {
-  const quota = normalise(apiBody);
-  expect(quota?.organizationLogin).toBeNull();
 });
 
 test('enabled overages carry the cap and rate', () => {
@@ -34,7 +28,7 @@ test('enabled overages carry the cap and rate', () => {
 
 test('a missing breakdown degrades to a plan-only quota; a missing plan is unsupported', () => {
   const quota = normalise({ subscriptionInfo: { subscriptionTitle: 'KIRO FREE' } });
-  expect(quota).toMatchObject({ plan: 'KIRO FREE', credits: null, resetDate: null, overage: null });
+  expect(quota).toMatchObject({ plan: 'KIRO FREE', credits: null, resetDate: null, resetAt: null, overage: null });
   expect(normalise({ usageBreakdownList: [] })).toBeNull();
   expect(normalise('nope')).toBeNull();
   expect(normalise(null)).toBeNull();

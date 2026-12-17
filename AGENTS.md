@@ -2,44 +2,49 @@
 
 ## What this repo is
 
-`openchamber-kiro-usage` — an OpenChamber extension that adds a **Kiro Usage**
-section to the chat's Work Status panel: the account's plan, credits used of the
-plan's allowance, reset date, overage state and an organization notice. It has no
-rail panel: the only surface is a status section, backed by a local service that
-reads the Kiro CLI's login and asks Kiro for the account quota. The
-`contributes.panel` block in `package.json` is the manifest's required identity
-block (id, name, icon); it carries no `entry`, so no rail page appears.
+`openchamber-kiro-usage` — an OpenChamber extension that contributes Kiro as a
+**native quota provider** inside OpenChamber's Usage section: in the chat's Work
+Status panel, and in the Usage settings page, desktop tray and phone view. It
+shows the account's plan label, credits used of the plan's allowance, reset date
+and days left, and overage state. It has no rail panel and no separate Work
+Status section: the `contributes.panel` block in `package.json` is the manifest's
+required identity block (id, name, icon) and carries no `entry`;
+`contributes.quota: { providers: [] }` with `service.provides: ["quota"]` makes
+the service a quota provider, so the host draws a native **Kiro Usage** provider
+group.
+
+The 0.1.0 extension drew its own Work Status section frame; 0.2.0 replaced that
+with the native quota provider. See [ADR-0004](docs/adr/0004-native-usage-quota-provider.md).
 
 Modelled on [`openchamber-litellm-usage`](../github/openchamber-litellm-usage) —
-same stack, layout and conventions. When a convention here is unclear, look
-there.
+same stack and repository conventions. That sibling is still a status-section
+frame, so this repo intentionally diverges from its section code; when a
+convention here is unclear, look there.
 
 ## Repo map
 
-- `status/` — the Work Status section frame (`index.html` + `main.ts` → built
-  `main.js`). Runs only while the panel is shown and the section is expanded.
-  `view-model.ts` is the pure, DOM-free layer the tests drive; `app.ts` is the
-  wiring + DOM.
 - `service/` — the local service (`main.ts` → built `main.js`). `main.ts` is the
   thin loopback bootstrap and the two real I/O adapters; `app.ts` is
-  `createService(deps)`, the seam the tests use. `auth.ts` reads the CLI's login
-  read-only, `kiro-api.ts` makes and normalises the `GetUsageLimits` call,
-  `kiro-cli.ts` runs and parses the `/usage` fallback, `reader.ts` is the hybrid
-  read with its short cache, `dates.ts` is the pure calendar maths.
-- `shared/wire.ts` — the types-only wire contract both sides import with
-  `import type`, so the bundler erases it from both bundles.
+  `createService(deps)` with the `/quota` and `/health` routes; `provider.ts` is
+  the pure quota-window mapping that turns a normalised quota into the host's
+  `usage.read` data; `auth.ts` reads the CLI's login read-only; `kiro-api.ts`
+  makes and normalises the `GetUsageLimits` call; `kiro-cli.ts` runs and parses
+  the `/usage` fallback; `reader.ts` is the hybrid read with its short cache;
+  `dates.ts` is the pure calendar maths; `quota.ts` holds the internal quota
+  types; `errors.ts` holds the failure codes and `UsageError`.
 - `docs/adr/` — accepted decisions; `GLOSSARY.md` — domain vocabulary;
-  `docs/images/` — README screenshots.
+  `docs/images/` — README screenshots (still the 0.1.0 separate section, pending
+  recapture against the native provider).
 - `.scratch/` — the local issue tracker (see below): the wayfinder map and its
   tickets.
 - `CODING_STANDARDS.md` — the review-time conventions (read before reviewing).
 - `package.json` — the `openchamber` manifest block is the source of truth for the
-  extension's id, section, service and required capabilities (`permissions.exec:
-  ["kiro-cli"]`).
-- **Built bundles** (`status/main.js`, `service/main.js`) are committed so the repo
-  installs directly from a URL. Regenerate with `bun run build`; never hand-edit
-  them, and never commit a source change without them. CI's `check:bundles` fails
-  on drift.
+  extension's id, native quota provider role and required capabilities
+  (`permissions.exec: ["kiro-cli"]`). `engines.openchamber` is `>=2.7.0`, the
+  first host with `service.provides: ["quota"]`.
+- **The built bundle** (`service/main.js`) is committed so the repo installs
+  directly from a URL. Regenerate with `bun run build`; never hand-edit it, and
+  never commit a source change without it. CI's `check:bundles` fails on drift.
 - **Before committing** — `bun run check` (typecheck + build + tests).
 
 ## Commits
@@ -52,15 +57,15 @@ unless the user asks.
 
 A user-observable change gets a version bump and a `CHANGELOG.md` entry, landed in
 one **release commit** on its feature branch, e.g.
-`release: 0.2.0 — expired-login states`. Bump the minor for a feature, the patch
+`release: 0.2.0 — native Usage provider`. Bump the minor for a feature, the patch
 for a fix: OpenChamber reloads an extension when its `version` changes, so the
 bump is what makes a new manifest take effect. The release commit must carry
 regenerated bundles. Docs- and chore-only changes leave the version alone.
 
 ## Releasing
 
-The remote is `origin` → `https://github.com/oroszgy/openchamber-kiro-usage`.
-Create it, push and tag only to release, on the user's instruction.
+The remote is `origin` → `https://github.com/oroszgy/openchamber-kiro-usage`. Create
+it, push and tag only to release, on the user's instruction.
 
 1. `bun run check` on a clean tree. The release commit carries the version bump,
    the `CHANGELOG.md` entry and regenerated bundles.
@@ -72,10 +77,10 @@ Create it, push and tag only to release, on the user's instruction.
 The tag push runs `.github/workflows/release.yml`. It re-checks the tagged tree,
 fails unless the tag equals `v` + `package.json` `version` and the CHANGELOG has
 that version's section, then attaches the slim
-`openchamber-kiro-usage-X.Y.Z.zip` (manifest, section HTML + built script, built
-service, icons, README, licence) to a GitHub Release whose body is that CHANGELOG
-section plus an install footer. If a step fails after the tag exists, re-run the
-workflow by hand with the tag name; never move a published tag.
+`openchamber-kiro-usage-X.Y.Z.zip` (manifest, built service, icons, README,
+licence) to a GitHub Release whose body is that CHANGELOG section plus an install
+footer. If a step fails after the tag exists, re-run the workflow by hand with
+the tag name; never move a published tag.
 
 The published install URL is the repository URL; `#vX.Y.Z` pins one release, and
 the Release zip is the fixed offline alternative.
@@ -87,7 +92,8 @@ The service reads another application's credential (the Kiro CLI's access token)
 and never returns the token; the CLI owns refresh. See
 [ADR-0002](docs/adr/0002-read-the-cli-token-read-only.md). Do not add a code path
 that writes `data.sqlite3`, logs a token, or sends the token anywhere but Kiro's
-usage endpoints.
+usage endpoints. The extension requests no OpenCode provider credentials:
+`contributes.quota.providers` stays `[]`.
 
 ## Agent skills
 

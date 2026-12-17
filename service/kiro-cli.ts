@@ -5,7 +5,7 @@
  * 401/403. Running the CLI also lets the CLI refresh its own token, which the
  * extension never does. The command line is fixed — no user input reaches it.
  */
-import { isCalendarDate } from './dates.ts';
+import { isCalendarDate, localNoon } from './dates.ts';
 import { UsageError } from './errors.ts';
 import type { Quota } from './quota.ts';
 
@@ -16,20 +16,10 @@ export const CLI_ARGS = ['chat', '--no-interactive', '/usage'];
 export type CliRun = { code: number; stdout: string; stderr: string; timedOut?: boolean } | null;
 export type RunCli = (file: string, args: string[]) => Promise<CliRun>;
 
-/**
- * The parsed quota plus the CLI's own organization claim. The quota cannot say
- * it (the login kind can), so the claim is kept beside it for the reader to use
- * when the login kind is unknown.
- */
-export type CliParse = { quota: Quota; organizationClaim: boolean };
-
-export async function readFromCli(run: RunCli): Promise<CliParse> {
+export async function readFromCli(run: RunCli): Promise<Quota> {
   const result = await run(CLI_COMMAND, CLI_ARGS);
   if (!result) {
-    throw new UsageError(
-      'kiro_cli_missing',
-      'Kiro CLI was not found. Install kiro-cli and sign in with `kiro-cli login`.',
-    );
+    throw new UsageError('kiro_cli_missing', 'Install kiro-cli, then sign in.');
   }
   const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
   // A killed child may leave usable-looking output; the timeout is the real
@@ -38,13 +28,13 @@ export async function readFromCli(run: RunCli): Promise<CliParse> {
   const parsed = parseUsageText(output);
   if (parsed) return parsed;
   if (LOGIN_HINT.test(output)) {
-    throw new UsageError('login_required', 'Kiro login is missing or expired. Run `kiro-cli login`.');
+    throw new UsageError('login_required', 'Kiro login expired — run kiro-cli login.');
   }
   if (result.code !== 0) {
     console.error('[kiro-usage] kiro-cli exited with', result.code, output.slice(0, 500));
     throw new UsageError('upstream_error', 'The Kiro CLI could not report usage.');
   }
-  throw new UsageError('unsupported_response', 'The Kiro CLI’s /usage output was not recognised.');
+  throw new UsageError('unsupported_response', "Kiro's usage format isn't recognised.");
 }
 
 /**
@@ -62,9 +52,11 @@ const LOGIN_HINT =
  *     Overages: Disabled
  *     Your plan is managed by your organization's administrator.
  *
- * Only the credits line is required; the other lines degrade to absent.
+ * Only the credits line is required; the other lines degrade to absent. The
+ * CLI fallback knows only the calendar reset date, so `resetAt` is local noon
+ * on that date.
  */
-export function parseUsageText(output: string): CliParse | null {
+export function parseUsageText(output: string): Quota | null {
   const credits = /Credits\s*\(\s*([\d,]*\.?\d+)\s+of\s+([\d,]*\.?\d+)/i.exec(output);
   if (!credits) return null;
   const used = Number((credits[1] ?? '').replaceAll(',', ''));
@@ -74,20 +66,18 @@ export function parseUsageText(output: string): CliParse | null {
   const header = /Estimated Usage\s*\|([^\n]*)/i.exec(output)?.[1] ?? '';
   const parts = header.split('|').map((part) => part.trim());
   const date = /resets on\s+(\d{4}-\d{2}-\d{2})/i.exec(parts[0] ?? '')?.[1] ?? null;
+  const resetDate = date && isCalendarDate(date) ? date : null;
   const plan = parts[1] || 'Kiro';
 
   const overageState = /Overages?:\s*(\w+)/i.exec(output)?.[1]?.toLowerCase();
 
   return {
-    quota: {
-      plan,
-      credits: { used, limit },
-      resetDate: date && isCalendarDate(date) ? date : null,
-      overage: overageState ? { enabled: overageState === 'enabled' } : null,
-      organizationLogin: null,
-      source: 'cli',
-    },
-    organizationClaim: /managed by your organi[sz]ation/i.test(output),
+    plan,
+    credits: { used, limit },
+    resetDate,
+    resetAt: resetDate ? localNoon(resetDate) : null,
+    overage: overageState ? { enabled: overageState === 'enabled' } : null,
+    source: 'cli',
   };
 }
 

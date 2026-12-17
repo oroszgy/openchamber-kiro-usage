@@ -33,3 +33,16 @@ export function isCalendarDate(value: string): boolean {
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
+
+/**
+ * Local noon of a `YYYY-MM-DD` calendar date, as epoch milliseconds. Used when a
+ * source has only a calendar date (the CLI fallback): noon keeps the date on
+ * every common local timezone when the host formats it as a reset time.
+ */
+export function localNoon(date: string): number | null {
+  if (!isCalendarDate(date)) return null;
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  return new Date(year, month - 1, day, 12, 0, 0).getTime();
+}

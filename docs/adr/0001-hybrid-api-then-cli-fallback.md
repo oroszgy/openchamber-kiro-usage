@@ -44,3 +44,7 @@ normalisation.
   ID URL is an IAM Identity Center login — and uses the CLI text only when there
   is no token to tell. A known login kind beats the CLI's own line, whose trigger
   is undocumented.
+
+**Update (0.2.0, ADR-0004).** The organization notice is no longer shown: Kiro
+Usage is a native quota provider inside the Usage section and the login kind is
+not read. The hybrid API-then-CLI decision is unchanged.

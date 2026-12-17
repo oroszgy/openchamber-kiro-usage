@@ -1,21 +1,33 @@
 # Kiro Usage
 
-The OpenChamber extension that shows the signed-in Kiro account's plan and credit
-quota inside the chat's Work Status panel: the plan, credits used of the plan's
-allowance, when it resets, overage state, and whether an organization manages the
-plan.
+The OpenChamber extension that contributes the signed-in Kiro account as a
+native provider inside OpenChamber's **Usage section**: the plan label, credits
+used of the allowance, when it resets and overage state.
 
 Per-session or per-model credit spend, usage history and account management are
 not part of the extension (v1 scope: account quota only).
 
 ## Language
 
+**Usage section**:
+OpenChamber's built-in Work Status section (and its related Usage surfaces) that
+lists provider usage; Kiro Usage appears in it as a native provider group.
+_Avoid_: Native usage, standard usage section (as a term for Kiro's UI)
+
+**Quota provider**:
+The host role (`service.provides: ["quota"]` with `contributes.quota`) that lets
+an extension report usage as a provider group in the Usage section instead of
+drawing its own Work Status section.
+_Avoid_: Status section, usage plugin
+
 **Plan**:
 The Kiro subscription tier the account is on, as Kiro names it (e.g. `KIRO PRO`).
+It travels as the quota answer's `planLabel`; OpenChamber shows it in Settings →
+Usage, the mobile view and the all-accounts view, not as a Work Status row.
 _Avoid_: Subscription, tier
 
 **Credits**:
-Kiro's unit of consumption. The section shows credits used, never requests.
+Kiro's unit of consumption. The provider shows credits used, never requests.
 _Avoid_: Requests, invocations, tokens
 
 **Allowance**:
@@ -23,12 +35,13 @@ The credits the plan includes per cycle (e.g. 1000). Shown as the "of" figure.
 _Avoid_: Limit, quota, cap
 
 **Credits used**:
-The share of the allowance consumed in the current cycle, as a percentage; tone
-turns warning at 50 % and error at 80 %.
+The share of the allowance consumed in the current cycle, as a percentage; the
+host's tone turns warning at 50 % and error at 80 %.
 _Avoid_: Usage, burn
 
 **Reset date**:
-The UTC calendar date the allowance renews, with the whole local days left.
+The UTC calendar date the allowance renews, sent as the reset instant so the host
+formats its native date tag, with the whole local days left as the row's value.
 _Avoid_: Renewal, expiry
 
 **Overage**:
@@ -37,31 +50,14 @@ with a **cap** (credits) and a **rate** (USD per credit) when the source reports
 them.
 _Avoid_: Overrun, extra usage
 
-**Organization login**:
-A Kiro login whose start URL is not the public Builder ID one — Kiro's IAM Identity
-Center (or external IdP) sign-in, which its documentation calls "managed by an
-admin". A Builder ID login is an individual login. Read from the CLI token, not
-from the quota.
-_Avoid_: Enterprise account, SSO (SSO is the mechanism, not the login kind)
-
-**Organization notice**:
-The line shown when the login is an **organization login**: “Signed in through your
-organization.” A statement about the login, not about who pays for the plan.
-_Avoid_: Managed warning, admin plan
-
 **Quota**:
-The normalised account figures the service answers with: plan, credits, reset
-date, overage, organization flag and source. Distinct from the raw Kiro response.
+The normalised account figures the service reads: plan, credits, reset date and
+instant, overage and source. Distinct from the raw Kiro response.
 _Avoid_: Usage response, limits
 
-**Last figures**:
-The rows from the most recent successful read, kept on screen when a refresh fails
-and marked by a one-line notice plus Retry. Never silently stale.
-_Avoid_: Stale data, cached figures (the cache is the service's short-lived read, not what is on screen)
-
 **Login**:
-The Kiro CLI's signed-in session, kept in its own database. The extension reads it
-and never changes it.
+The Kiro CLI's signed-in session, kept in its own database. The extension reads
+it and never changes it.
 _Avoid_: Auth, session (a session is an OpenChamber chat)
 
 **Access token**:
@@ -80,5 +76,6 @@ body).
 _Avoid_: Shell-out, scrape
 
 **Source**:
-Which read produced the quota: `api` or `cli`.
+Which read produced the quota: `api` or `cli`. The service keeps it internally;
+it is not sent to the host.
 _Avoid_: Origin, backend

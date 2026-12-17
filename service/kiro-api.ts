@@ -105,10 +105,8 @@ export function normalise(body: unknown): Quota | null {
     plan,
     credits: used !== null && limit !== null ? { used, limit } : null,
     resetDate: reset !== null ? utcDate(reset) : null,
+    resetAt: reset !== null ? reset * 1000 : null,
     overage,
-    // No `GetUsageLimits` field reliably means "organization-managed"; the
-    // reader applies the login-kind policy instead.
-    organizationLogin: null,
     source: 'api',
   };
 }

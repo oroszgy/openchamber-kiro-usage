@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { daysBetween, isCalendarDate, localDate, utcDate } from '../service/dates';
+import { daysBetween, isCalendarDate, localDate, localNoon, utcDate } from '../service/dates';
 
 test('utcDate reads the reset instant as a UTC calendar date', () => {
   expect(utcDate(1798761600)).toBe('2027-01-01');
@@ -27,4 +27,10 @@ test('isCalendarDate rejects impossible dates', () => {
   expect(isCalendarDate('2027-01-01')).toBe(true);
   expect(isCalendarDate('2027-02-30')).toBe(false);
   expect(isCalendarDate('Jan 1')).toBe(false);
+});
+
+test('localNoon gives local noon of a real calendar date only', () => {
+  expect(localNoon('2027-01-01')).toBe(new Date(2027, 0, 1, 12, 0, 0).getTime());
+  expect(localNoon('2027-02-30')).toBeNull();
+  expect(localNoon('Jan 1')).toBeNull();
 });

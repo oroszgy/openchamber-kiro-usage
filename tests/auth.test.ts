@@ -3,12 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { kiroDatabasePath, loginKind, readKiroAuth } from '../service/auth';
+import { kiroDatabasePath, readKiroAuth } from '../service/auth';
 
 const NOW = new Date('2026-12-08T10:00:00Z');
 const ARN = 'arn:aws:codewhisperer:eu-central-1:123456789012:profile/ABC';
-const BUILDER_ID = 'https://view.awsapps.com/start';
-const IDENTITY_CENTER = 'https://ec-broker-sso.awsapps.com/start';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -39,39 +37,23 @@ function database(seed: { token?: unknown; profile?: unknown; blobProfile?: bool
 const validToken = { access_token: 'at', refresh_token: 'rt', expires_at: '2026-12-08T10:20:46.162413032Z' };
 
 test('reads the access token and profile ARN, and nothing else', async () => {
-  const path = database({ token: validToken, profile: { arn: ARN, profile_name: 'p' } });
-  const read = await readKiroAuth(path, NOW);
-  expect(read).toEqual({ kind: 'ok', auth: { accessToken: 'at', profileArn: ARN }, loginKind: 'builder-id' });
-  expect(JSON.stringify(read)).not.toContain('rt');
-});
-
-test('the token start URL gives the login kind, tolerating cosmetic variants', async () => {
-  expect(loginKind(BUILDER_ID)).toBe('builder-id');
-  expect(loginKind(`${BUILDER_ID}/`)).toBe('builder-id');
-  expect(loginKind(`  ${BUILDER_ID}  `)).toBe('builder-id');
-  expect(loginKind(undefined)).toBe('builder-id');
-  expect(loginKind('')).toBe('builder-id');
-  expect(loginKind(IDENTITY_CENTER)).toBe('identity-center');
-  expect(loginKind('https://amzn.awsapps.com/start')).toBe('identity-center');
-  expect(loginKind('https://portal.example.com/start')).toBe('identity-center');
-
   const path = database({
-    token: { ...validToken, start_url: IDENTITY_CENTER },
-    profile: { arn: ARN },
+    token: { ...validToken, start_url: 'https://portal.example.com/start' },
+    profile: { arn: ARN, profile_name: 'p' },
   });
   const read = await readKiroAuth(path, NOW);
-  expect(read).toMatchObject({ kind: 'ok', loginKind: 'identity-center' });
-  // The login kind crosses over; the URL and the token itself do not.
-  expect(JSON.stringify(read)).not.toContain(IDENTITY_CENTER);
+  expect(read).toEqual({ kind: 'ok', auth: { accessToken: 'at', profileArn: ARN } });
+  expect(JSON.stringify(read)).not.toContain('rt');
+  expect(JSON.stringify(read)).not.toContain('portal.example.com');
 });
 
-test('an expired token still says which login it is; a missing one cannot', async () => {
+test('an expired token is expired; a missing database is missing', async () => {
   const expired = database({
-    token: { ...validToken, expires_at: '2026-12-08T09:00:00Z', start_url: IDENTITY_CENTER },
+    token: { ...validToken, expires_at: '2026-12-08T09:00:00Z' },
     profile: { arn: ARN },
   });
-  expect(await readKiroAuth(expired, NOW)).toEqual({ kind: 'expired', loginKind: 'identity-center' });
-  expect(await readKiroAuth('/nonexistent/data.sqlite3', NOW)).toEqual({ kind: 'missing', loginKind: null });
+  expect(await readKiroAuth(expired, NOW)).toEqual({ kind: 'expired' });
+  expect(await readKiroAuth('/nonexistent/data.sqlite3', NOW)).toEqual({ kind: 'missing' });
 });
 
 test('accepts the profile stored as a blob', async () => {
@@ -82,18 +64,18 @@ test('accepts the profile stored as a blob', async () => {
 test('a token past its expiry, or within the margin, is expired', async () => {
   const profile = { arn: ARN };
   const past = database({ token: { ...validToken, expires_at: '2026-12-08T09:59:00Z' }, profile });
-  expect(await readKiroAuth(past, NOW)).toEqual({ kind: 'expired', loginKind: 'builder-id' });
+  expect(await readKiroAuth(past, NOW)).toEqual({ kind: 'expired' });
   const soon = database({ token: { ...validToken, expires_at: '2026-12-08T10:00:10Z' }, profile });
-  expect(await readKiroAuth(soon, NOW)).toEqual({ kind: 'expired', loginKind: 'builder-id' });
+  expect(await readKiroAuth(soon, NOW)).toEqual({ kind: 'expired' });
 });
 
 test('an unreadable expiry counts as expired', async () => {
   const path = database({ token: { access_token: 'at' }, profile: { arn: ARN } });
-  expect(await readKiroAuth(path, NOW)).toEqual({ kind: 'expired', loginKind: 'builder-id' });
+  expect(await readKiroAuth(path, NOW)).toEqual({ kind: 'expired' });
 });
 
 test('missing database, token or profile is missing, not an error', async () => {
-  const missing = { kind: 'missing', loginKind: null } as const;
+  const missing = { kind: 'missing' } as const;
   expect(await readKiroAuth('/nonexistent/data.sqlite3', NOW)).toEqual(missing);
   expect(await readKiroAuth(database({ profile: { arn: ARN } }), NOW)).toEqual(missing);
   expect(await readKiroAuth(database({ token: validToken }), NOW)).toEqual(missing);

@@ -1,9 +1,17 @@
-import type { ErrorCode } from '../shared/wire.ts';
+/**
+ * The stable failure codes a Kiro read can report. The service keeps the
+ * user-facing sentence beside them; unknown errors stay internal.
+ */
+export type ErrorCode =
+  | 'login_required'
+  | 'kiro_cli_missing'
+  | 'unreachable'
+  | 'unsupported_response'
+  | 'upstream_error';
 
 /**
  * A failure whose message the code chose to show the user. Anything else that
- * escapes is logged locally and reaches the guest only as a generic
- * `upstream_error`.
+ * escapes is logged locally and reaches the host only as a generic message.
  */
 export class UsageError extends Error {
   readonly code: ErrorCode;

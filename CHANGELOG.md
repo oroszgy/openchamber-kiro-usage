@@ -6,6 +6,34 @@ version follows [Semantic Versioning](https://semver.org/) — minor for a featu
 patch for a fix. The bump and the entry land in the same commit as the change; see
 the Versioning section of `AGENTS.md`.
 
+## 0.2.0 — 2026-12-17
+
+### Changed
+
+- **Kiro Usage is now a native provider inside OpenChamber's Usage section.** It
+  appears as a collapsible **Kiro Usage** provider group in the chat's Work
+  Status Usage section, and in the Usage settings page, mobile view and desktop
+  tray, through OpenChamber's quota provider role. Requires **OpenChamber 2.7 or
+  newer**; the separate Work Status section is gone.
+- **Native rows and tones.** Rows are `Credits 709.6 of 1,000` with the host's
+  rounded percentage and warning/error tones, `Resets` with the host's native
+  reset date tag and days left as the value, and `Overages` (`Disabled`, or
+  `Enabled` with the cap and rate in the label). The plan travels as `planLabel`
+  and shows where OpenChamber renders it (Settings → Usage, mobile, all-accounts).
+- **Native refresh and errors.** The Usage section's refresh button re-reads the
+  quota, and Kiro's cause-aware one-line errors show inline beside the provider
+  name. The custom loading spinner, stale line and Retry button are removed.
+- **Kiro icon.** The panel/provider icon is Kiro's rounded-badge mark in black
+  and white, derived from the official `kiro.dev` icon.
+
+### Removed
+
+- The separate **Kiro Usage** Work Status section (iframe HTML, section script and
+  its bundle); the extension now ships only its local service.
+- The organization notice row: native quota provider rows have no note row, and
+  the service no longer reads the login's start URL.
+- The Plan row in Work Status: the compact provider row has no plan slot.
+
 ## 0.1.0 — 2026-12-08
 
 ### Added
